@@ -1,0 +1,67 @@
+# VESPERA OS
+
+**A national operating system for the Republic of Vespera** — built for DIU Dev Meetup 2026, theme 1: *Tech for a Fictional Island*.
+
+> If you could design technology for a country starting from zero, what would you build first, and why?
+
+**Answer: the backbone first.** Before any app, Vespera needs a way to keep data, power, money, identity and safety working when the monsoon breaks things. VESPERA OS is that backbone, shown as a live 3D digital twin of the archipelago.
+
+## The problem
+
+Vespera is a new island nation with no legacy infrastructure. Its brief gives it hard constraints, and every part of VESPERA OS answers at least one of them:
+
+| Vespera constraint | How VESPERA OS responds |
+| --- | --- |
+| Unreliable internet | **Tideline** routes data hop by hop over radio links; when no route exists, bundles queue and ferries carry them by sea |
+| Limited electricity in remote regions | **Sunbank** tracks solar and batteries per island and sheds loads (dehumidifiers below 35%, desalination below 18%) |
+| Dangerous inter-island travel in extreme weather | **Sentinel** scores sea-lane risk, holds ferries in harbour and runs a 4-step rescue escalation |
+| Monsoon for nearly half the year | Dry / monsoon season switch changes solar output, humidity and storms |
+| Economy backed by sea salt | **Brine** is salt-backed money that works offline; salt reserves dissolve in humidity, so backing is live |
+| Three time zones | Three clocks; the sun rises in the east two hours before the west and solar charging follows it |
+
+## What it does
+
+- **3D archipelago (Three.js):** 8 sculpted islands, radio arcs with moving data packets, battery columns, reservoir discs, ferries, storms with rain, and a custom ocean shader. Orbit, pan, zoom, click islands, paint storms. 2D fallback when WebGL is unavailable.
+- **Seven modules:** Nation, Tideline, Sunbank, Aqua, Brine, Harbor Pass, Sentinel. Each has its own panel, live figures, a legend for its map layer, and a "how it works" explanation.
+- **Real cryptography:** Harbor Pass signs every ID claim with ECDSA P-256 (browser WebCrypto) and verifies offline in about 2 ms; forging a claim fails verification. Double-spend payments are signed the same way.
+- **Six guided scenarios:** Monsoon landfall, Blackout on Velo, Boat overdue, Medical evacuation, Double-spend attempt, Offline ID check.
+- **System map:** the live event bus between modules, with event counts.
+- **Four themes:** Obsidian, Alabaster, Admiralty, Abyssal.
+
+## Architecture
+
+```
+Core       simulation clock · world model · event bus          (src/engine/engine.js)
+Backbone   Tideline (routing, ferry data mules) · Sunbank · Weather
+Services   Aqua · Brine · Harbor Pass · Sentinel
+Shell      3D map (src/scene) · panels, system map, scenarios (src/ui, src/scenarios.js)
+```
+
+The engine is the single source of truth. The 3D map and the panels only read its state; the UI changes it only through `engine.act()` and scenario steps. Modules communicate through events (`engine.emit`), which feed the national log, toasts, dock pulses and the system map.
+
+## Technical decisions
+
+| Decision | Why |
+| --- | --- |
+| Vite + plain JavaScript modules | Fast to build and run; no framework re-render cost in a 60 fps loop |
+| Three.js 0.128 (pinned) | Mature 3D library; pinned so lighting and colours stay exactly as designed |
+| No backend | Nothing to crash during judging; fits the offline-first story |
+| Breadth-first routing over live links | Packets genuinely reroute when a storm cuts a link |
+| DOM patching for panels (`src/ui/morph.js`) | Panels refresh twice a second without destroying buttons under the cursor |
+| WebCrypto ECDSA P-256 | Real signatures with zero dependencies |
+
+## Run it
+
+Requires Node.js 20.19 or newer.
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # production build in dist/
+```
+
+**Keyboard:** 1–7 open modules · E explain mode · M system map · Esc closes / ends a scenario.
+
+## Honest limits
+
+This is a simulation. Islands, sensors and radios are modelled in the browser; the routing, load shedding, ledger rules and signatures are real logic running on that model.
