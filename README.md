@@ -29,6 +29,14 @@ Vespera is a new island nation with no legacy infrastructure. Its brief gives it
 - **Seven guided scenarios:** Island independence, Monsoon landfall, Blackout on Velo, Boat overdue, Medical evacuation, Double-spend attempt, Offline ID check.
 - **System map:** the live event bus between modules, with event counts.
 - **Two themes:** Dark (Abyssal) and Light (Alabaster), one toggle in the top bar.
+- **Story (start here):** the app opens on the seven problems of Vespera, one card each: what goes wrong, what VESPERA OS does, a simple picture, live numbers that prove it is working right now, and a ▶ Show me button that plays the example on the 3D map with step-by-step captions:
+  1. The internet is unreliable: islands run alone, messages re-route, wait safely, travel by ferry; alerts go by HF radio.
+  2. Electricity is limited: load shedding, automatic backup generator, battery bank delivered by ferry.
+  3. Drinking water can run out: a ferry brings water before taps run dry.
+  4. Sea travel is dangerous in the monsoon: lanes close, ferries hold or re-route, an overdue boat is found and rescued.
+  5. Trade must work without internet: salt-backed SALT money, payments signed offline that settle later (by radio or ferry), double-spending caught.
+  6. Proving who you are offline: ID checked by digital signature in about 2 ms; forgeries rejected.
+  7. Three time zones: every island runs on its own local clock and sun.
 - **Autopilot (the OS acts on its own):** every second the OS checks each island and responds without an operator:
   - Battery critical: sheds non-essential loads, starts the hub's backup generator, and sends the nearest free ferry to collect a battery bank from the healthiest island and deliver it.
   - Water low: sends a ferry to fill water tanks at the island with the most water and deliver them.

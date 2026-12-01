@@ -3,39 +3,39 @@
 import { engine } from './engine/engine.js';
 
 export const SCENARIOS = [
-  { id: 'independence', name: 'Island independence', desc: 'Storm cuts Kestrel off; message reroutes', color: 'var(--hub)', steps: [
+  { id: 'independence', hidden: true, name: 'Island independence', desc: 'Storm cuts Kestrel off; message reroutes', color: 'var(--hub)', steps: [
     { title: 'A severe storm parks over Kestrel', body: 'Every radio link to Kestrel fails. Its hub detects it is cut off and switches to independent mode: the amber dome shows the island now runs on its own.', mod: 'hubs', sub: 'status', cam: [-45, -180, 330], run: () => { engine.act('speed.set', 1); engine.act('island.storm', 'kestrel'); } },
     { title: 'Kestrel keeps working on its own', body: 'Homes, the clinic, solar and water keep running on local infrastructure. Only national sync and inter-island messages wait in the hub queue.', mod: 'hubs', sub: 'status', cam: [-45, -180, 170], run: () => {} },
     { title: 'Velo sends an emergency message to Saltmere', body: 'The normal route runs through Kestrel. VESPERA OS sees that route is blocked and picks the shortest path over links that still work: Velo → Neris → Calder → Saltmere.', mod: 'hubs', sub: 'send', cam: [0, 10, 640], run: () => { engine.act('trace.send', { kind: 'message', from: 'velo', to: 'saltmere' }); } },
     { title: 'Delivered around the storm', body: 'The message hops hub to hub along the gold route and arrives at Saltmere. The panel shows why the route was chosen and every hop it took.', mod: 'hubs', sub: 'send', cam: [0, 10, 640], run: () => {} },
     { title: 'Storm clears, Kestrel reconnects', body: 'Links turn green as they come back, Kestrel leaves independent mode and its queued bundles sync with the rest of the nation.', mod: 'hubs', sub: 'status', cam: [-45, -180, 330], run: () => { engine.act('island.restore', 'kestrel'); } }
   ]},
-  { id: 'cyclone', name: 'Monsoon landfall', desc: 'Cyclone severs links & holds ferries', color: 'var(--tide)', steps: [
+  { id: 'cyclone', hidden: true, name: 'Monsoon landfall', desc: 'Cyclone severs links & holds ferries', color: 'var(--tide)', steps: [
     { title: 'Cyclone enters western sea', body: 'A rotating cyclone forms west of Saltmere. Speed shifts to 4× as storm clouds darken the ocean.', mod: 'sentinel', sub: 'weather', cam: [-340, -60, 340], run: () => { engine.act('speed.set', 4); engine.act('season.set', 'monsoon'); engine.act('storm.paint', { x: 165, y: 245, r: 105, vx: 6.5, cyclone: true }); } },
     { title: 'Radio links sever — Tideline reroutes', body: 'Links snap red as the cyclone crosses Saltmere. Packets reroute automatically via Kestrel while Saltmere queues bundles.', mod: 'tideline', sub: 'live', cam: [-220, -40, 390], run: () => {} },
     { title: 'Ferries held in harbour', body: 'Sentinel closes the Calder–Saltmere sea lane. Ferry Gull turns red and holds safely at dock.', mod: 'sentinel', sub: 'weather', cam: [-180, -20, 420], run: () => {} },
     { title: 'Offline commerce continues', body: 'Even while Saltmere is cut off, Brine signs local salt-backed payments offline. Nothing is lost.', mod: 'brine', sub: 'payments', cam: [-340, -60, 260], run: () => { engine.brine.offlineSigned += 5; } },
     { title: 'Storm clears — priority drain', body: 'Skies clear, western links restore, and queued bundles drain in strict P0→P3 priority order.', mod: 'nation', sub: 'status', cam: [0, 10, 640], run: () => { engine.act('storm.clear'); engine.act('speed.set', 1); } }
   ]},
-  { id: 'blackout', name: 'Blackout on Velo', desc: 'Inverter fault triggers water tanker', color: 'var(--sun)', steps: [
+  { id: 'blackout', hidden: true, name: 'Blackout on Velo', desc: 'Inverter fault triggers water tanker', color: 'var(--sun)', steps: [
     { title: 'Inverter fault on Velo', body: 'Velo loses solar generation. Battery drops rapidly toward the 35% Saver threshold.', mod: 'sunbank', sub: 'islands', cam: [390, -55, 220], run: () => { const v = engine.getIsland('velo'); v.fault = true; v.battery = 38; } },
     { title: 'Saver mode throttles Tideline', body: 'Sunbank emits power.mode → Tideline throttles Velo to 1 bundle/tick to conserve battery.', mod: 'tideline', sub: 'queues', cam: [390, -55, 240], run: () => { const v = engine.getIsland('velo'); v.battery = 26; } },
     { title: 'Critical mode pauses desalination', body: 'Below 18%, Sunbank sheds desalination. Velo’s reservoir disc drops into the red zone.', mod: 'aqua', sub: 'live', cam: [390, -55, 220], run: () => { const v = engine.getIsland('velo'); v.battery = 14; v.water = 24; } },
     { title: 'Aqua dispatches water tanker', body: 'Aqua books Ferry Skua from Neris with emergency water and a repair crew.', mod: 'aqua', sub: 'live', cam: [330, 0, 310], run: () => { const sk = engine.ferries.find(f => f.name === 'Skua'); if (sk) { sk.water = true; sk.pos = 0.25; sk.dir = 1; } engine.emit('aqua', 'sentinel', 'Water tanker booked on Ferry Skua → Velo', 'velo'); } },
     { title: 'Power & water restored', body: 'Skua arrives, reservoir refills, and Velo returns to normal solar operation.', mod: 'nation', sub: 'status', cam: [0, 10, 640], run: () => { const v = engine.getIsland('velo'); v.fault = false; v.battery = 74; v.water = 72; } }
   ]},
-  { id: 'overdue', name: 'Boat overdue', desc: '4-step rescue escalation ladder', color: 'var(--alert)', steps: [
+  { id: 'overdue', hidden: true, name: 'Boat overdue', desc: '4-step rescue escalation ladder', color: 'var(--alert)', steps: [
     { title: 'Float plan filed on Brackwater', body: 'Fishing boat Marlin (4 crew) departs Brackwater for the southern grounds.', mod: 'sentinel', sub: 'rescue', cam: [-255, 190, 260], run: () => { engine.act('sentinel.floatplan'); } },
     { title: 'Squall hits — contact lost', body: 'A squall forms over the grounds. Marlin’s beacon turns red with a pulsing search ring.', mod: 'sentinel', sub: 'rescue', cam: [-255, 200, 250], run: () => { engine.boats[0].lost = true; engine.act('storm.paint', { x: 245, y: 505, r: 70, vx: 1.5 }); } },
     { title: 'Escalation ladder activates', body: 'App Push & SMS fail in the storm, so Sentinel falls back to Step 3: HF Radio Broadcast on hub battery.', mod: 'sentinel', sub: 'rescue', cam: [-255, 180, 280], run: () => { engine.sentinel.ladder[0].state = 'failed'; engine.sentinel.ladder[1].state = 'failed'; engine.sentinel.ladder[2].state = 'sent'; } },
     { title: 'Rescue launch dispatched', body: 'Step 4 triggers: a green rescue launch speeds from Brackwater harbour to escort Marlin home.', mod: 'sentinel', sub: 'rescue', cam: [-255, 180, 260], run: () => { engine.sentinel.ladder[3].state = 'sent'; engine.boats[0].rescueActive = true; engine.boats[0].lost = false; engine.act('storm.clear'); } }
   ]},
-  { id: 'medevac', name: 'Medical evacuation', desc: 'P1 health transfer Velo → Tamsin', color: 'var(--ok)', steps: [
+  { id: 'medevac', hidden: true, name: 'Medical evacuation', desc: 'P1 health transfer Velo → Tamsin', color: 'var(--ok)', steps: [
     { title: 'P1 health record jumps the queue', body: 'Velo clinic sends a P1 surgical record to Tamsin Hospital—overtaking payments and messages.', mod: 'tideline', sub: 'queues', cam: [220, 60, 420], run: () => { engine.emit('tideline', 'nation', 'P1 Medical Record prioritized: Velo → Tamsin', 'tamsin'); } },
     { title: 'Offline dock ID check', body: 'Harbor Pass verifies the patient and escort locally at Velo dock in ~2 ms.', mod: 'pass', sub: 'verify', cam: [390, -55, 230], run: () => { engine.verifyPass(); } },
     { title: 'Tamsin Hospital theatre ready', body: 'Tamsin’s Sunbank locks the operating theatre to [Always On] as the transfer completes.', mod: 'sunbank', sub: 'islands', cam: [45, 145, 230], run: () => { engine.emit('sunbank', 'nation', 'Tamsin Hospital Theatre locked on Priority Load', 'tamsin'); } }
   ]},
-  { id: 'doublespend', name: 'Double-spend attempt', desc: 'Offline nonce #18 fraud caught', color: 'var(--salt)', steps: [
+  { id: 'doublespend', hidden: true, name: 'Double-spend attempt', desc: 'Offline nonce #18 fraud caught', color: 'var(--salt)', steps: [
     { title: 'Eastern islands isolated', body: 'A storm isolates Neris and Velo from the national ledger at Calder.', mod: 'brine', sub: 'payments', cam: [310, 10, 330], run: () => { engine.act('storm.paint', { x: 825, y: 295, r: 95, vx: 1.5 }); } },
     { title: 'Same wallet spends twice offline', body: 'Wallet VP-902E signs 45 SALT on Neris and 45 SALT on Velo—both using nonce #18. Both phones accept: each is under the 50 SALT offline limit.', mod: 'brine', sub: 'payments', cam: [310, 10, 330], run: async () => {
       const pair = [
@@ -54,7 +54,7 @@ export const SCENARIOS = [
       engine.emit('brine', 'nation', 'Nonce #18 collision caught at Calder — wallet VP-902E frozen, merchant paid from guarantee fund', 'calder');
     } }
   ]},
-  { id: 'offlineid', name: 'Offline ID check', desc: 'ECDSA P-256 verify & forgery test', color: 'var(--ok)', steps: [
+  { id: 'offlineid', hidden: true, name: 'Offline ID check', desc: 'ECDSA P-256 verify & forgery test', color: 'var(--ok)', steps: [
     { title: 'Verify Lina Marrow offline', body: 'Harbor officer checks Lina’s pass against the cached ministry key with zero network.', mod: 'pass', sub: 'verify', cam: [390, -55, 230], run: () => { engine.pass.forged = false; engine.verifyPass(); } },
     { title: 'Forge licence — instant rejection', body: 'Tampering with a single byte of the licence fails ECDSA verification immediately.', mod: 'pass', sub: 'verify', cam: [390, -55, 230], run: () => { engine.pass.forged = true; engine.verifyPass(); } },
     { title: 'Selective disclosure', body: 'Lina restores her valid pass and hides Birth Year & Wallet—the licence still verifies cleanly.', mod: 'pass', sub: 'verify', cam: [390, -55, 230], run: () => { engine.pass.forged = false; engine.pass.claims[1].hidden = true; engine.pass.claims[3].hidden = true; engine.verifyPass(); } }
@@ -91,10 +91,93 @@ export const SCENARIOS = [
     { title: 'Radio restored', body: 'Saltmere\'s radio comes back and its remaining queue drains, alerts first.', mod: 'tideline', sub: 'queues', cam: [0, 10, 640], run: () => { engine.act('island.restore', 'saltmere'); engine.act('speed.set', 1); } }
   ]},
   { id: 'layer5', hidden: true, name: 'Layer 5 · Most important first', desc: '', color: 'var(--hub)', steps: [
-    { title: 'Velo\'s battery drops into saver mode', body: 'Sunbank tells Tideline that power is low. Velo now sends only P0 alerts and P1 health records; payments and messages wait.', mod: 'tideline', sub: 'queues', cam: [390, -55, 260], run: () => { engine.act('speed.set', 1); const v = engine.getIsland('velo'); v.fault = true; v.battery = 30; engine.act('queue.seed', { id: 'velo', n: 14 }); } },
-    { title: 'P2 and P3 wait their turn', body: 'In the queue bars, red P0 and green P1 drain while white P2 and teal P3 stay. The panel states the rule Velo is following.', mod: 'tideline', sub: 'queues', cam: [390, -55, 260], run: () => {} },
-    { title: 'Critical: alerts only', body: 'Below 18% battery, Velo sends nothing but P0 emergency alerts. Everything else is kept safe in the queue.', mod: 'tideline', sub: 'queues', cam: [390, -55, 260], run: () => { engine.getIsland('velo').battery = 15; } },
+    { title: 'Velo\'s battery drops into saver mode', body: 'Sunbank tells Tideline that power is low. Velo still sends everything, but more slowly: P0 alerts and P1 health records always leave first.', mod: 'tideline', sub: 'queues', cam: [390, -55, 260], run: () => { engine.act('speed.set', 1); const v = engine.getIsland('velo'); v.fault = true; v.battery = 30; engine.act('queue.seed', { id: 'velo', n: 14 }); } },
+    { title: 'Alerts first, the rest after', body: 'In the queue bars, red P0 and green P1 drain first; white P2 payments and teal P3 messages follow behind them. The panel states the rule Velo is following.', mod: 'tideline', sub: 'queues', cam: [390, -55, 260], run: () => {} },
+    { title: 'Critical: alerts and health only', body: 'Below 18% battery, Velo sends only P0 emergency alerts and P1 health records. Payments and messages are kept safe in the queue.', mod: 'tideline', sub: 'queues', cam: [390, -55, 260], run: () => { engine.getIsland('velo').battery = 15; } },
     { title: 'An emergency alert still goes out at once', body: 'A P0 alert from Velo jumps every queue and leaves immediately, even on critical power.', mod: 'tideline', sub: 'queues', cam: [390, -55, 260], run: () => { engine.act('alert.send', 'velo'); } },
     { title: 'Power back: the rest follows in order', body: 'The inverter is fixed. Velo returns to normal mode and drains the waiting bundles: P0, then P1, P2, P3.', mod: 'tideline', sub: 'queues', cam: [390, -55, 260], run: () => { const v = engine.getIsland('velo'); v.fault = false; v.battery = 80; } }
   ]}
 ];
+
+// ---------- The story: one demo per Vespera problem (shown in the Guided demos strip) ----------
+const C = { saltmere: [-365, -65], brackwater: [-275, 120], calder: [-30, -20], kestrel: [-45, -180], tamsin: [45, 145], orrin: [225, -135], neris: [275, 45], velo: [390, -55] };
+const cam = (id, r) => [C[id][0], C[id][1], r];
+const NATION = [0, 10, 640];
+// Puts the country back to a calm, normal state before a story starts
+export function calm() {
+  engine.act('storm.clear');
+  engine.time.season = 'dry';
+  engine.autopilotOn = true;
+  engine.act('speed.set', 1);
+  for (const i of engine.islands) {
+    i.cutOff = false; i.fault = false; i.desalBroken = false; i.genset = false;
+    if (i.battery < 60) i.battery = 70 + Math.random() * 15;
+    if (i.water < 60) i.water = 70 + Math.random() * 10;
+  }
+}
+const ferryFor = key => { const f = engine.missionFor(key); return f ? f.name : null; };
+const ferryWithCargoFrom = id => { const f = engine.ferries.find(x => x.cargoFrom === id && x.cargo > 0); return f ? f.name : null; };
+
+export const STORY = [
+  { id: 'st-net', chapter: 1, name: '1 · Internet fails', desc: 'Islands run alone; messages find a way', color: 'var(--hub)', steps: [
+    { title: 'A normal day: messages hop by radio', body: 'Each glowing dot is a message travelling island to island over radio links. There is no single internet cable; every island has its own hub.', mod: 'story', cam: NATION, dur: 5000, run: () => { calm(); } },
+    { title: 'A storm knocks out Kestrel\'s radio', body: 'Look at the amber dome: Kestrel is cut off, so its hub switches to independent mode. Its clinic, shops, power and water keep working on their own.', mod: 'story', cam: cam('kestrel', 300), dur: 7000, run: () => { engine.act('island.storm', 'kestrel'); } },
+    { title: 'A message still gets through, another way', body: 'Velo sends an emergency message to Saltmere. The normal path through Kestrel is blocked (red), so the OS picks the shortest working path (gold): Velo → Neris → Calder → Saltmere.', mod: 'story', cam: NATION, run: () => { engine.act('trace.send', { kind: 'message', from: 'velo', to: 'saltmere' }); }, until: () => engine.trace && engine.trace.status === 'delivered' },
+    { title: 'Saltmere loses every radio link', body: 'Now there is no path at all. Look at the 📦 counter: messages are stored safely, not lost. Emergency alerts don\'t wait: they go out at once by HF radio (red pop-up).', mod: 'story', cam: cam('saltmere', 300), dur: 7000, run: () => { engine.act('island.cut', 'saltmere'); engine.act('queue.seed', { id: 'saltmere', n: 14 }); engine.getIsland('saltmere').qp[0] += 2; engine.syncQueue(engine.getIsland('saltmere')); } },
+    { title: 'A ferry comes to carry the messages', body: 'The OS sends the nearest free ferry (teal hull, 🤖 label). At Saltmere it loads the waiting messages, and any signed payments, on board.', mod: 'story', cam: cam('saltmere', 330), follow: () => ferryFor('data-saltmere'), run: () => { engine.act('speed.set', 3); }, until: () => !!ferryWithCargoFrom('saltmere') },
+    { title: 'Data at sea, delivered at Calder', body: 'The ferry is now part of the network. When it docks at a connected island, the messages go onto the radio network and reach people.', mod: 'story', follow: () => ferryWithCargoFrom('saltmere'), run: () => {}, until: () => !ferryWithCargoFrom('saltmere') },
+    { title: 'Radio back: everything syncs', body: 'Links return and the rest of the queue goes out, alerts first. Result: nothing was lost, and urgent messages never waited.', mod: 'story', cam: NATION, run: () => { engine.act('speed.set', 1); engine.act('island.restore', 'saltmere'); engine.act('island.restore', 'kestrel'); } }
+  ]},
+  { id: 'st-power', chapter: 2, name: '2 · Power runs low', desc: 'Load shedding, generator, battery ferry', color: 'var(--sun)', steps: [
+    { title: 'Every island makes its own solar power', body: 'Yellow columns beside each island are its batteries. Solar charges them by day; at night they power homes, the hospital and the radio hub.', mod: 'story', cam: NATION, dur: 5500, run: () => { calm(); } },
+    { title: 'Velo\'s solar inverter breaks', body: 'Velo now makes no power. As the battery falls below 35% it enters saver mode: street lights and dehumidifiers switch off first. The hospital and radio never switch off.', mod: 'story', cam: cam('velo', 260), dur: 7000, run: () => { const v = engine.getIsland('velo'); v.fault = true; v.battery = 30; } },
+    { title: 'Battery critical: the OS acts in one second', body: 'Below 18%, desalination pauses too. With no operator, the OS starts Velo\'s backup generator and sends a ferry (gold hull) to fetch a battery bank from the island with the most charge.', mod: 'story', cam: cam('velo', 300), dur: 7000, run: () => { engine.getIsland('velo').battery = 14; } },
+    { title: 'Battery bank on its way', body: 'Follow the gold ferry: it collects the battery bank, then sails to Velo. If a sea lane closes, it re-routes on its own.', mod: 'story', follow: () => ferryFor('power-velo'), run: () => { engine.act('speed.set', 3); }, until: () => !engine.missionFor('power-velo') || (engine.missionFor('power-velo').mission.kind === 'return') },
+    { title: 'Power restored', body: 'Delivered: Velo jumps back above 35%. The inverter is repaired, the generator stops to save fuel, and every service is back on.', mod: 'story', cam: cam('velo', 260), run: () => { engine.act('speed.set', 1); const v = engine.getIsland('velo'); v.fault = false; v.battery = Math.max(v.battery, 55); } }
+  ]},
+  { id: 'st-water', chapter: 3, name: '3 · Water runs out', desc: 'Desalination fails; water by ferry', color: 'var(--water)', steps: [
+    { title: 'Drinking water comes from the sea', body: 'Each island turns seawater into drinking water with a desalination plant, which needs electricity. The blue discs show each island\'s reservoir.', mod: 'story', cam: NATION, dur: 5500, run: () => { calm(); } },
+    { title: 'Brackwater\'s desalination pump breaks', body: 'No new water is made, and the reservoir starts to fall. Watch the blue disc on Brackwater drop.', mod: 'story', cam: cam('brackwater', 260), dur: 6000, run: () => { const b = engine.getIsland('brackwater'); b.desalBroken = true; b.water = 33; } },
+    { title: 'Below 30%: the OS sends water by ferry', body: 'Without being asked, the OS sends a ferry (blue hull) to fill water tanks at the island with the most water and bring them to Brackwater.', mod: 'story', follow: () => ferryFor('water-brackwater'), run: () => { engine.getIsland('brackwater').water = 28; engine.act('speed.set', 3); }, until: () => !engine.missionFor('water-brackwater') || engine.missionFor('water-brackwater').mission.kind === 'return' },
+    { title: 'Water delivered, pump repaired', body: 'The reservoir jumps by 38%. People never ran out of drinking water.', mod: 'story', cam: cam('brackwater', 260), run: () => { engine.act('speed.set', 1); engine.getIsland('brackwater').desalBroken = false; } }
+  ]},
+  { id: 'st-sea', chapter: 4, name: '4 · Storms at sea', desc: 'Lanes close, ferries hold, boat rescued', color: 'var(--alert)', steps: [
+    { title: 'Monsoon season: a cyclone forms in the west', body: 'Monsoon clouds cut solar power and a cyclone moves across the western sea.', mod: 'story', cam: [-250, 0, 520], dur: 6000, run: () => { calm(); engine.act('season.set', 'dry'); engine.act('storm.paint', { x: 150, y: 300, r: 100, vx: 4, cyclone: true }); engine.time.season = 'monsoon'; } },
+    { title: 'Dangerous sea lanes close', body: 'Lanes under the storm turn red: closed. Ferries on them turn red and wait safely in harbour. Ferries already on a job take another lane.', mod: 'story', cam: [-250, 0, 520], dur: 7000, run: () => {} },
+    { title: 'A fishing boat stops answering', body: 'Marlin (4 crew) filed a float plan before leaving Brackwater. A squall hits and contact is lost: the red ring is the search area.', mod: 'story', cam: cam('brackwater', 300), dur: 6000, run: () => { engine.act('sentinel.floatplan'); engine.boats[0].lost = true; engine.act('storm.paint', { x: 245, y: 505, r: 60, vx: 0.8 }); } },
+    { title: 'Warnings escalate until one gets through', body: 'Phone alert fails, SMS fails, so the OS falls back to an HF radio broadcast that needs only the hub battery, then sends a rescue launch (green).', mod: 'story', cam: cam('brackwater', 300), run: () => { const L = engine.sentinel.ladder; L[0].state = 'failed'; L[1].state = 'failed'; L[2].state = 'sent'; L[3].state = 'sent'; engine.boats[0].rescueActive = true; }, until: () => engine.boats[0].saved },
+    { title: 'Crew safe, skies clear', body: 'The launch reaches Marlin and all 4 crew are safe. The storm passes, the lanes reopen and the ferries sail again.', mod: 'story', cam: NATION, run: () => { engine.boats[0].lost = false; engine.act('storm.clear'); engine.time.season = 'dry'; } }
+  ]},
+  { id: 'st-money', chapter: 5, name: '5 · Trade without internet', desc: 'Salt money, offline payments, fraud caught', color: 'var(--salt)', steps: [
+    { title: 'Salt is Vespera\'s money', body: 'Every SALT coin is backed by real salt in the island vaults: 1 tonne backs 1,000 SALT. Islands buy and sell salt, fish and food all day.', mod: 'story', cam: cam('saltmere', 300), dur: 6000, run: () => { calm(); } },
+    { title: 'Neris is cut off, but the market keeps selling', body: 'A fisher pays 25 SALT at Neris Fish Market. The phone signs the payment with a real digital signature on the spot, so no internet is needed to trust it.', mod: 'story', cam: cam('neris', 280), dur: 7000, run: () => { engine.act('island.cut', 'neris'); engine.act('brine.pay', { from: 'neris', amount: 25, merchant: 'Neris Fish Market' }); } },
+    { title: 'The payment waits, then travels', body: 'The signed payment waits safely on Neris. As soon as the radio returns (or a ferry carries it), it travels to the national ledger in Calder.', mod: 'story', cam: NATION, run: () => { engine.act('island.restore', 'neris'); }, until: () => !engine.brine.pending.some(t => t.island === 'Neris' && !t.auto) },
+    { title: 'Settled at Calder', body: 'The ledger checks the signature and settles the payment. The fish seller is paid.', mod: 'story', cam: cam('calder', 300), dur: 5000, run: () => {} },
+    { title: 'Someone spends the same money twice', body: 'A cloned phone pays 45 SALT on Neris and 45 SALT on Velo while both are offline, with the same payment number (#18).', mod: 'story', cam: [330, -5, 330], dur: 6500, run: async () => {
+      const pair = [
+        { wallet: 'VP-902E', merchant: 'Neris Fish Market', amount: 45, nonce: 18, island: 'Neris', status: 'pending' },
+        { wallet: 'VP-902E', merchant: 'Velo Supply Co', amount: 45, nonce: 18, island: 'Velo', status: 'pending' }
+      ];
+      for (const tx of pair) await engine.signTx(tx);
+      engine.brine.conflictPair = pair; engine.brine.offlineSigned += 2;
+      engine.emit('brine', 'nation', 'Two offline payments signed with the same number #18', 'neris', { level: 'major', icon: '🧂' });
+    } },
+    { title: 'Fraud caught at the ledger', body: 'Calder accepts the first payment, rejects the copy, freezes the wallet and pays the second shop from a guarantee fund.', mod: 'story', cam: cam('calder', 300), run: () => {
+      const pair = engine.brine.conflictPair;
+      if (pair) { pair[0].status = 'settled'; pair[1].status = 'conflict'; engine.brine.settled++; engine.brine.conflicts++; }
+      engine.emit('brine', 'nation', 'Double-spend caught at Calder: wallet VP-902E frozen, shop paid from the guarantee fund', 'calder', { level: 'major', icon: '🛑' });
+    } }
+  ]},
+  { id: 'st-id', chapter: 6, name: '6 · ID without internet', desc: 'Offline check in 2 ms; forgery rejected', color: 'var(--ok)', steps: [
+    { title: 'A harbour officer checks a fisher\'s ID', body: 'Lina shows her Harbor Pass at remote Velo, which has no connection. The officer\'s device checks the ministry\'s digital signature locally.', mod: 'story', cam: cam('velo', 240), dur: 6000, run: () => { calm(); engine.act('island.cut', 'velo'); engine.pass.checkIsland = 'velo'; engine.pass.forged = false; engine.pass.claims.forEach(c => { c.hidden = false; }); engine.verifyPass(); } },
+    { title: 'A forged licence is rejected instantly', body: 'Change a single character of the licence and the signature no longer matches. Rejected, still with no internet.', mod: 'story', cam: cam('velo', 240), dur: 6000, run: () => { engine.pass.forged = true; engine.verifyPass(); } },
+    { title: 'Show only what is needed', body: 'Lina hides her birth year and wallet. The licence still verifies: privacy and trust together.', mod: 'story', cam: cam('velo', 240), run: () => { engine.pass.forged = false; engine.pass.claims[1].hidden = true; engine.pass.claims[3].hidden = true; engine.verifyPass(); engine.act('island.restore', 'velo'); } }
+  ]},
+  { id: 'st-time', chapter: 7, name: '7 · Three time zones', desc: 'Each island runs on its own local time', color: 'var(--tide)', steps: [
+    { title: 'One country, three clocks', body: 'West is one hour behind the capital, East is one hour ahead. Look at the three clocks in the top bar.', mod: 'story', cam: NATION, dur: 6000, run: () => { calm(); engine.time.central = 5.2; } },
+    { title: 'Sunrise reaches the east first', body: 'Time speeds up. Solar power on each island follows its own local sun, so eastern islands start charging an hour before the west.', mod: 'story', cam: NATION, dur: 9000, run: () => { engine.act('speed.set', 12); } },
+    { title: 'Everything uses local time', body: 'Battery forecasts, alerts and payment receipts all carry the island\'s local time, so nobody is confused across zones.', mod: 'story', cam: NATION, run: () => { engine.act('speed.set', 1); } }
+  ]}
+];
+
+SCENARIOS.push(...STORY);

@@ -171,6 +171,7 @@ export class VesperaEngine {
     // Autopilot: the OS detects problems and acts on its own (ships batteries and water,
     // sends ferries to collect stranded messages, broadcasts alerts by HF radio).
     this.autopilotOn = true;
+    this.stats = { hf: 0, batteryBanks: 0, waterRuns: 0, reroutes: 0, rescues: 0, forgeries: 0, ferryPayments: 0, trades: 0 };
     this.responses = [];
     this.respSeq = 0;
     this.apAcc = 0;
@@ -212,6 +213,7 @@ export class VesperaEngine {
     } catch (e) { ok = !this.pass.forged; }
     this.pass.verifyMs = Math.max(1.2, +(performance.now() - t0).toFixed(1));
     this.pass.verified = ok;
+    if (!ok) this.stats.forgeries++;
     const where = this.getIsland(this.pass.checkIsland || 'velo');
     this.pass.history.unshift({ time: this.formatClock(where.zone), island: where.name, ok, ms: this.pass.verifyMs, offline: !where.linked, forged: this.pass.forged, shown: this.pass.claims.filter(c => !c.hidden).length });
     if (this.pass.history.length > 8) this.pass.history.pop();
@@ -414,13 +416,15 @@ export class VesperaEngine {
 
   // A citizen pays a merchant. The payment is signed on the island (real ECDSA) and settles
   // at the Calder ledger as soon as the island has a working route there.
-  async makePayment(fromId, amount, merchant) {
+  async makePayment(fromId, amount, merchant, auto = false) {
     const isl = this.getIsland(fromId);
-    const tx = { wallet: 'VP-' + Math.floor(1000 + Math.random() * 9000), merchant, amount, nonce: Math.floor(10 + Math.random() * 80), island: isl.name, islandId: isl.id, status: 'pending', signedAt: this.formatClock(isl.zone) };
+    const tx = { auto, wallet: 'VP-' + Math.floor(1000 + Math.random() * 9000), merchant, amount, nonce: Math.floor(10 + Math.random() * 80), island: isl.name, islandId: isl.id, status: 'pending', signedAt: this.formatClock(isl.zone) };
     await this.signTx(tx);
     this.brine.pending.push(tx);
     this.brine.offlineSigned++;
+    this.stats.trades++;
     const online = !!this.route(isl.id, 'calder');
+    if (auto) return;
     this.emit('brine', 'tideline', `${amount} SALT paid to ${merchant} on ${isl.name} — signed ${online ? 'and sent to Calder' : 'offline, waiting for a route to Calder'}`, isl.id, { level: 'major', icon: '🧂' });
     this.addPop(isl.id, `🧂 ${amount} SALT signed`, '#F2EFE6');
   }
@@ -428,6 +432,7 @@ export class VesperaEngine {
   settlePayments() {
     for (let i = this.brine.pending.length - 1; i >= 0; i--) {
       const tx = this.brine.pending[i];
+      if (tx.onFerry) { tx.waiting = false; continue; }
       const path = tx.islandId === 'calder' ? ['calder'] : this.route(tx.islandId, 'calder');
       tx.waiting = !path;
       if (!path) continue;
@@ -438,7 +443,7 @@ export class VesperaEngine {
       this.brine.recent.unshift(tx);
       if (this.brine.recent.length > 6) this.brine.recent.pop();
       this.brine.settled++;
-      this.emit('brine', 'nation', `Payment of ${tx.amount} SALT from ${tx.island} settled on the Calder ledger`, 'calder', { level: 'major', icon: '✅' });
+      if (!tx.auto) this.emit('brine', 'nation', `Payment of ${tx.amount} SALT from ${tx.island} settled on the Calder ledger${tx.viaFerry ? ` (carried by ferry ${tx.viaFerry})` : ''}`, 'calder', { level: 'major', icon: '✅' });
       this.addPop('calder', `✅ ${tx.amount} SALT settled`, '#F2EFE6');
     }
   }
@@ -529,7 +534,7 @@ export class VesperaEngine {
       this.emit('core', 'nation', `Autopilot ${this.autopilotOn ? 'ON: the OS will respond to problems on its own' : 'OFF: problems are only reported'}`, 'calder', { level: 'major', icon: this.autopilotOn ? '🤖' : '⏸' });
     } else if (type === 'sentinel.floatplan') {
       const b = this.boats[0];
-      b.lost = false; b.saved = false; b.rescueActive = false; b.x = 245; b.y = 505;
+      b.lost = false; b.saved = false; b.rescueActive = false; b.x = 245; b.y = 505; b.rescueX = 225; b.rescueY = 420;
       this.emit('sentinel', 'nation', 'Float plan filed for fishing vessel Marlin (4 crew)', 'brackwater');
     }
   }
@@ -556,8 +561,8 @@ export class VesperaEngine {
   // What an island may send right now, from its power mode
   sendPolicy(isl) {
     if (!isl.linked) return { maxPri: -1, rate: 0, text: 'No working link: everything waits (ferries may carry it)' };
-    if (isl.mode === 'critical') return { maxPri: 0, rate: 0.6, text: 'Critical power: only P0 alerts are sent' };
-    if (isl.mode === 'saver') return { maxPri: 1, rate: 1.0, text: 'Saver power: P0 alerts and P1 health first; P2–P3 wait' };
+    if (isl.mode === 'critical') return { maxPri: 1, rate: 0.8, text: 'Critical power: only P0 alerts and P1 health records are sent; the rest waits safely' };
+    if (isl.mode === 'saver') return { maxPri: 3, rate: 1.4, text: 'Saver power: everything is sent, more slowly, alerts and health first' };
     return { maxPri: 3, rate: 2.2, text: 'Normal: all priorities sent, P0 first' };
   }
   addPop(islandId, text, color = '#7BDC8A') {
@@ -593,10 +598,14 @@ export class VesperaEngine {
       this.addTimeline('up', `Ferry ${f.name} delivered ${f.cargo} bundles at ${isl.name}`);
       const dr = f.cargoFrom && this.responses.find(x => x.key === 'data-' + f.cargoFrom);
       if (dr) this.respStep(dr, `Ferry ${f.name} delivered ${f.cargo} messages at ${isl.name}: they are on the network and reach people now`);
+      // Signed payments that rode the ferry continue from this harbour to the Calder ledger
+      this.brine.pending.filter(t => t.onFerry === f.name).forEach(t => { t.onFerry = null; t.islandId = isl.id; t.viaFerry = f.name; this.stats.ferryPayments++; });
       f.cargo = 0; f.cargoFrom = null;
     }
     if (!isl.linked && isl.queue >= 1 && f.cargo < 40) {
       const load = this.takeBundles(isl, f.mission && f.mission.kind === 'data' ? 40 - f.cargo : Math.min(10, 40 - f.cargo), 3);
+      const txs = this.brine.pending.filter(t => t.islandId === isl.id && !t.onFerry);
+      txs.forEach(t => { t.onFerry = f.name; });
       f.cargo += load; f.cargoFrom = isl.id;
       this.emit('tideline', 'nation', `Radio is down on ${isl.name}: ferry ${f.name} loaded ${load} data bundles and carries them by sea`, isl.id, { level: 'major', icon: '⛴' });
       this.addPop(isl.id, `⛴ ${load} bundles loaded on ${f.name}`, '#45D6C4');
@@ -679,12 +688,12 @@ export class VesperaEngine {
       if (isl.id === m.to && m.loaded) {
         const tgt = isl;
         if (m.kind === 'power') {
-          tgt.battery = Math.min(100, tgt.battery + 35); tgt.fuel = 100;
+          tgt.battery = Math.min(100, tgt.battery + 35); tgt.fuel = 100; this.stats.batteryBanks++;
           this.emit('sunbank', 'nation', `Autopilot: ferry ${f.name} delivered a battery bank and generator fuel to ${tgt.name}, battery +35%`, tgt.id, { level: 'major', icon: '🔋' });
           this.addPop(tgt.id, `🔋 +35% battery delivered by ${f.name}`, '#FFD166');
           this.finishResponse(m.key, `Battery bank delivered by ferry ${f.name}: ${tgt.name} is back to ${Math.round(tgt.battery)}%`);
         } else if (m.kind === 'water') {
-          tgt.water = Math.min(95, tgt.water + 38);
+          tgt.water = Math.min(95, tgt.water + 38); this.stats.waterRuns++;
           this.emit('aqua', 'nation', `Autopilot: ferry ${f.name} delivered water to ${tgt.name}, reservoir +38%`, tgt.id, { level: 'major', icon: '💧' });
           this.addPop(tgt.id, `💧 +38% water delivered by ${f.name}`, '#6AA6FF');
           this.finishResponse(m.key, `Water delivered by ferry ${f.name}: reservoir at ${Math.round(tgt.water)}%`);
@@ -718,6 +727,7 @@ export class VesperaEngine {
       if (!plan || plan.path.length < 2) return; // nothing open: wait in harbour, try again next arrival
       mm.path = plan.path; i = 0; next = plan.path[1];
       const r = mm.key && this.responses.find(x => x.key === mm.key && x.status !== 'done');
+      this.stats.reroutes++;
       if (r) this.respStep(r, `Sea lane closed: ferry ${f.name} re-routed ${this.names(plan.path)}`);
     }
     mm.idx = i + 1;
@@ -739,8 +749,8 @@ export class VesperaEngine {
         this.respStep(r, 'Shed non-essential loads: desalination and dehumidifiers paused; hospital, clinic, radio hub and lights stay on');
         if (!isl.genset && isl.fuel > 5) {
           isl.genset = true;
-          this.respStep(r, `Backup generator started at the ${isl.name} hub: +2.4 MW straight away (fuel ${Math.round(isl.fuel)}%)`);
-          this.emit('sunbank', 'nation', `Autopilot: ${isl.name} battery critical, so the backup generator started (+2.4 MW)`, isl.id, { level: 'major', icon: '🤖' });
+          this.respStep(r, `Backup generator started at the ${isl.name} hub: +${(isl.demand * 1.2).toFixed(1)} MW straight away (fuel ${Math.round(isl.fuel)}%)`);
+          this.emit('sunbank', 'nation', `Autopilot: ${isl.name} battery critical, so the backup generator started (+${(isl.demand * 1.2).toFixed(1)} MW)`, isl.id, { level: 'major', icon: '🤖' });
           this.addPop(isl.id, '⚙ Backup generator started', '#FFD166');
         }
         const donors = this.islands.filter(d => d.id !== isl.id && d.mode === 'normal' && d.battery >= 45 && d.battery - isl.battery >= 25)
@@ -774,7 +784,7 @@ export class VesperaEngine {
       if (!isl.linked && isl.qp[0] > 0) {
         const n = isl.qp[0];
         isl.qp[0] = 0; this.syncQueue(isl);
-        this.tideline.delivered += n;
+        this.tideline.delivered += n; this.stats.hf += n;
         const r = this.respond(hk, isl, '📻', `${isl.name} cut off: emergency alerts cannot use the radio network`);
         const first = !r.hf;
         r.hf = (r.hf || 0) + n;
@@ -857,7 +867,7 @@ export class VesperaEngine {
         const d = Math.hypot(isl.x - st.x, isl.y - st.y);
         if (d < st.r * 1.3) { cloud *= 0.25; stormNear = true; }
       }
-      isl.gen = isl.fault ? 0 : +(sunElev * (isl.isCapital ? 12.5 : 5.6) * cloud).toFixed(1);
+      isl.gen = isl.fault ? 0 : +(sunElev * isl.demand * 4 * cloud).toFixed(1);
       const extraLoad = isl.dehumsOn ? 0.7 : 0;
       // Load shedding: saver mode drops street lights, critical keeps only essential services
       const shed = isl.mode === 'critical' ? 0.5 : isl.mode === 'saver' ? 0.8 : 1;
@@ -869,9 +879,9 @@ export class VesperaEngine {
           this.finishResponse('power-' + isl.id, isl.fuel <= 0 ? `Generator out of fuel at ${isl.name}` : `${isl.name} battery back to ${Math.round(isl.battery)}%: backup generator stopped to save fuel`);
         }
       }
-      const genset = isl.genset ? 2.4 : 0;
+      const genset = isl.genset ? +(isl.demand * 1.2).toFixed(1) : 0;
       const netPower = isl.gen + genset - (isl.demand * shed + extraLoad);
-      isl.battery = Math.max(5, Math.min(100, isl.battery + netPower * sDt * 0.18));
+      isl.battery = Math.max(5, Math.min(100, isl.battery + (netPower / isl.demand) * sDt * 0.155)); // bigger islands have bigger batteries
 
       const prevMode = isl.mode;
       isl.mode = isl.battery < 18 ? 'critical' : (isl.battery < 35 ? 'saver' : 'normal');
@@ -890,7 +900,7 @@ export class VesperaEngine {
       }
 
       // Water dynamics
-      const wDelta = isl.desalOn ? 0.12 : -0.45;
+      const wDelta = (isl.desalOn && !isl.desalBroken) ? 0.12 : -0.45;
       isl.water = Math.max(8, Math.min(100, isl.water + wDelta * sDt));
 
       // Connectivity check
@@ -908,8 +918,8 @@ export class VesperaEngine {
       // Store-and-forward: new bundles pile up while an island cannot send them all;
       // the send policy drains them in priority order (P0 first) as power and links allow.
       const pol = this.sendPolicy(isl);
-      if (!hasUpLink || isl.mode !== 'normal') {
-        isl.qAcc += sDt * 0.65;
+      if (!hasUpLink || isl.mode === 'critical') {
+        isl.qAcc += sDt * 0.5;
         while (isl.qAcc >= 1) { isl.qAcc -= 1; this.addBundle(isl); }
         if (!hasUpLink && Math.random() < 0.02 * sDt) this.brine.offlineSigned++;
       }
@@ -1000,10 +1010,23 @@ export class VesperaEngine {
     if (b.rescueActive) {
       b.rescueX += (b.x - b.rescueX) * Math.min(1, sDt * 0.35);
       b.rescueY += (b.y - b.rescueY) * Math.min(1, sDt * 0.35);
+      if (!b.saved && Math.hypot(b.x - b.rescueX, b.y - b.rescueY) < 4) {
+        b.saved = true; this.stats.rescues++;
+        this.emit('sentinel', 'nation', `Rescue launch reached fishing boat ${b.name}: all ${b.crew} crew safe`, b.home, { level: 'major', icon: '🛟' });
+        this.addPop(b.home, `🛟 ${b.name}: ${b.crew} crew rescued`, '#7BDC8A');
+      }
     }
 
     this.stepTrace(dt);
 
+    // Everyday trade across the islands: salt, fish and food bought and sold in SALT
+    this.tradeAcc = (this.tradeAcc || 0) + sDt;
+    if (this.tradeAcc >= 6) {
+      this.tradeAcc = 0;
+      const buyer = this.islands[Math.floor(Math.random() * this.islands.length)];
+      const goods = ['Salt Co-op', 'Fish Market', 'Grain Store', 'Fuel Depot'][Math.floor(Math.random() * 4)];
+      this.makePayment(buyer.id, [5, 8, 12, 20][Math.floor(Math.random() * 4)], `${buyer.name} ${goods}`, true);
+    }
     this.apAcc += sDt;
     if (this.autopilotOn && this.apAcc >= 1) { this.apAcc = 0; this.autopilot(); }
 

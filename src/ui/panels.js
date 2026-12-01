@@ -16,6 +16,7 @@ const avg = f => engine.islands.reduce((s, i) => s + f(i), 0) / engine.islands.l
 const modeCol = m => m === 'critical' ? '#FF6A48' : m === 'saver' ? '#F59E0B' : '#F3C25A';
 
 export const SUBTABS = {
+  story: [['chapters', 'The 7 problems']],
   nation: [['status', 'Live status'], ['systems', 'Systems'], ['log', 'Event log'], ['start', 'Start here']],
   layers: [['layers', 'Seven layers'], ['how', 'How it works']],
   tideline: [['live', 'Live network'], ['queues', 'Queues & ferries'], ['try', 'Try it'], ['how', 'How it works']],
@@ -28,6 +29,7 @@ export const SUBTABS = {
 };
 
 export const INTRO = {
+  story: ['The control room of an island nation where internet, power and sea travel all fail.', 'Vespera has seven hard problems. Each card below shows the problem, what VESPERA OS does about it, live numbers proving it is working right now, and a ▶ Show me button that plays it on the map.'],
   nation: ['The whole country on one screen.', 'See at a glance which islands are healthy, which are cut off, and what every system is doing right now.'],
   layers: ['Seven ways VESPERA OS keeps working when the internet does not.', 'Unreliable connectivity is Vespera\'s biggest problem. Each layer below answers it differently, and each can be demonstrated on the map.'],
   tideline: ['Moves messages, health records, payments and alerts between islands, even when links fail.', 'Every other service rides on this network. When radio links break, Tideline reroutes, queues or sends data by ferry.'],
@@ -38,6 +40,91 @@ export const INTRO = {
   hubs: ['Every island runs on its own hub; the national network routes around damage.', 'If one island is cut off, its hospital, shops and homes keep running, and messages between other islands find another way.'],
   sentinel: ['Storm tracking, safe sea lanes, rescue and shelters.', 'With monsoons half the year, travel between islands is dangerous. Sentinel decides when boats sail and how warnings reach people.']
 };
+
+
+// ---------------------------------------------------------------- Story (start here)
+// Seven problems of Vespera. Each card: the problem, what the OS does, a simple picture,
+// live numbers that prove it is working, and a button that plays a demo on the map.
+const T = (x, y, t, o = '') => `<text x="${x}" y="${y}" ${o}>${t}</text>`;
+const ART = {
+  1: () => `<line x1="38" y1="62" x2="120" y2="32" class="a-bad"/><line x1="120" y1="32" x2="202" y2="62" class="a-bad"/>
+    <path d="M38 62 Q80 96 120 88 Q160 96 202 62" class="a-good"/>${T(120, 54, '✕', 'class="a-x"')}
+    <circle cx="38" cy="62" r="11" class="a-isl"/><circle cx="202" cy="62" r="11" class="a-isl"/><circle cx="120" cy="88" r="9" class="a-isl"/>
+    <circle cx="120" cy="32" r="11" class="a-isl"/><path d="M104 34 A16 16 0 0 1 136 34" class="a-dome"/>
+    ${T(38, 86, 'Velo', 'class="a-t"')}${T(202, 86, 'Saltmere', 'class="a-t"')}${T(120, 11, 'Kestrel: cut off, runs alone', 'class="a-t"')}${T(170, 104, 'new route (gold)', 'class="a-t gold"')}`,
+  2: () => `<circle cx="32" cy="34" r="12" class="a-sun"/>${T(32, 66, 'solar', 'class="a-t"')}<path d="M48 36 H78" class="a-arrow"/>
+    <rect x="82" y="16" width="34" height="56" rx="5" class="a-box"/><rect x="86" y="52" width="26" height="16" rx="2" class="a-low"/>${T(99, 86, 'battery 14%', 'class="a-t"')}
+    <path d="M120 44 H146" class="a-arrow"/>${T(190, 26, '✚ Hospital ON', 'class="a-t ok"')}${T(190, 46, '📡 Radio ON', 'class="a-t ok"')}${T(190, 66, '💡 Lights OFF', 'class="a-t bad"')}${T(186, 92, '⚙ generator · 🔋 ferry', 'class="a-t gold"')}`,
+  3: () => `<path d="M8 70 q12 -8 24 0 t24 0" class="a-wave"/>${T(32, 92, 'sea', 'class="a-t"')}<path d="M60 64 H82" class="a-arrow"/>
+    <rect x="86" y="40" width="46" height="36" rx="5" class="a-box"/>${T(109, 62, '⚡ desal', 'class="a-t"')}<path d="M136 58 H158" class="a-arrow"/>
+    <rect x="162" y="28" width="30" height="48" rx="4" class="a-box"/><rect x="166" y="60" width="22" height="12" rx="2" class="a-water"/>${T(177, 92, 'tank 28%', 'class="a-t bad"')}${T(214, 40, '⛴💧', 'class="a-t"')}${T(214, 56, 'ferry', 'class="a-t gold"')}`,
+  4: () => `<path d="M30 30 q0 -14 16 -14 q6 -10 18 -4 q14 -4 16 10 q10 4 4 14 h-50 q-10 0 -4 -6z" class="a-cloud"/>${T(56, 50, '⚡', 'class="a-t"')}
+    <line x1="10" y1="68" x2="120" y2="68" class="a-bad"/>${T(64, 84, 'lane closed', 'class="a-t bad"')}${T(18, 62, '⛴', 'class="a-t"')}
+    <circle cx="180" cy="44" r="18" class="a-ring"/>${T(180, 49, '🚤', 'class="a-t"')}${T(180, 76, 'boat lost', 'class="a-t bad"')}<path d="M136 98 Q146 74 162 58" class="a-good"/>${T(112, 100, 'rescue', 'class="a-t ok"')}`,
+  5: () => `<rect x="8" y="20" width="46" height="58" rx="6" class="a-box"/>${T(31, 44, '🧂 25', 'class="a-t"')}${T(31, 62, '✍ signed', 'class="a-t"')}
+    <path d="M54 48 H120" class="a-wait"/>${T(87, 40, 'waits / ferry', 'class="a-t"')}<rect x="124" y="26" width="60" height="44" rx="6" class="a-box"/>${T(154, 46, 'Calder', 'class="a-t"')}${T(154, 62, 'ledger ✓', 'class="a-t ok"')}
+    ${T(214, 40, 'copy', 'class="a-t"')}${T(214, 60, '✕ #18', 'class="a-t bad"')}${T(120, 96, '1 t salt = 1,000 SALT', 'class="a-t gold"')}`,
+  6: () => `<rect x="14" y="18" width="80" height="52" rx="7" class="a-box"/><circle cx="34" cy="40" r="9" class="a-isl"/><line x1="50" y1="34" x2="84" y2="34" class="a-line"/><line x1="50" y1="46" x2="78" y2="46" class="a-line"/>
+    ${T(54, 88, '✓ valid · 2 ms · offline', 'class="a-t ok"')}<rect x="140" y="18" width="80" height="52" rx="7" class="a-box bad"/><circle cx="160" cy="40" r="9" class="a-isl"/><line x1="176" y1="34" x2="210" y2="34" class="a-line"/>
+    ${T(180, 88, '✕ forged licence', 'class="a-t bad"')}`,
+  7: () => [['West', -1, 40], ['Capital', 0, 120], ['East', 1, 200]].map(([n, z, x]) => {
+    const h = (engine.time.central + z + 24) % 24; const sun = Math.max(0, Math.sin(((h - 6) / 12) * Math.PI));
+    return `<circle cx="${x}" cy="48" r="22" class="a-box"/>${T(x, 53, engine.formatClock(z), 'class="a-t"')}${T(x, 88, `${n} ${z > 0 ? '+1' : z < 0 ? '−1' : '0'}`, 'class="a-t"')}<circle cx="${x + 24}" cy="${30 - sun * 14}" r="6" class="${sun > 0 ? 'a-sun' : 'a-moon'}"/>`; }).join('')
+};
+const chip = (v, l, tone = '') => `<span class="pchip ${tone}"><b>${v}</b> ${l}</span>`;
+const PROOF = {
+  1: () => { const up = engine.links.filter(l => l.up).length, own = engine.islands.filter(i => !i.linked).length;
+    return chip(`${up}/12`, 'radio links up', up < 12 ? 'warn' : 'ok') + chip(own, 'islands running alone', own ? 'warn' : '') + chip(engine.tideline.delivered.toLocaleString(), 'messages delivered') + chip(engine.tideline.ferryDelivered || 0, 'carried by ferry') + chip(engine.stats.hf, 'alerts by HF radio'); },
+  2: () => { const saving = engine.islands.filter(i => i.mode !== 'normal').length, gens = engine.islands.filter(i => i.genset).length;
+    return chip(engine.islands.reduce((s, i) => s + i.gen, 0).toFixed(1) + ' MW', 'solar now') + chip(Math.round(avg(i => i.battery)) + '%', 'average battery') + chip(saving, 'islands saving power', saving ? 'warn' : '') + chip(gens, 'generators running', gens ? 'warn' : '') + chip(engine.stats.batteryBanks, 'battery banks delivered'); },
+  3: () => { const plants = engine.islands.filter(i => i.desalOn && !i.desalBroken).length, low = engine.islands.filter(i => i.water < 30).length;
+    return chip(Math.round(avg(i => i.water)) + '%', 'water in reserve') + chip(`${plants}/8`, 'plants running', plants < 8 ? 'warn' : 'ok') + chip(low, 'islands below 30%', low ? 'warn' : '') + chip(engine.stats.waterRuns, 'water deliveries'); },
+  4: () => { const closed = engine.lanes.filter(l => l.risk === 'closed').length, held = engine.ferries.filter(f => f.held).length;
+    return chip(engine.storms.length, 'storms now', engine.storms.length ? 'warn' : '') + chip(closed, 'sea lanes closed', closed ? 'warn' : '') + chip(held, 'ferries held safe') + chip(engine.stats.reroutes, 'ferry re-routes') + chip(engine.stats.rescues, 'crews rescued', engine.stats.rescues ? 'ok' : ''); },
+  5: () => { const wait = engine.brine.pending.filter(t => t.waiting || t.onFerry).length;
+    return chip(engine.brine.backing + '%', 'backed by salt', engine.brine.backing >= 100 ? 'ok' : 'warn') + chip(engine.stats.trades, 'payments made') + chip(wait, 'waiting for a route', wait ? 'warn' : '') + chip(engine.brine.settled, 'settled') + chip(engine.brine.conflicts, 'frauds caught'); },
+  6: () => { const v = engine.pass.verified;
+    return chip(v === null ? '—' : v ? 'VALID' : 'REJECTED', 'last ID check', v === null ? '' : v ? 'ok' : 'warn') + chip(engine.pass.verifyMs ? engine.pass.verifyMs + ' ms' : '—', 'to verify') + chip('0', 'internet needed', 'ok') + chip(engine.stats.forgeries, 'forgeries rejected'); },
+  7: () => chip(engine.formatClock(-1), 'West') + chip(engine.formatClock(0), 'Capital') + chip(engine.formatClock(1), 'East') + chip(engine.islands.filter(i => i.gen > 0).length + '/8', 'islands in sunlight')
+};
+const CHAPTERS = [
+  { n: 1, demo: 'st-net', jump: 'layers', title: 'The internet is unreliable', wrong: 'Storms and outages cut radio links; islands can be cut off for days.',
+    does: ['Every island has its own hub, so it keeps running alone', 'Messages take another route around broken links', 'If there is no route, they wait safely and ferries carry them; emergency alerts go at once by HF radio'] },
+  { n: 2, demo: 'st-power', jump: 'sunbank', title: 'Electricity is limited', wrong: 'Each island lives on solar and batteries; at night or when equipment fails, power runs out.',
+    does: ['Less important loads switch off first; the hospital and radio never do', 'The backup generator starts automatically', 'A ferry brings a battery bank from the island with the most charge'] },
+  { n: 3, demo: 'st-water', jump: 'aqua', title: 'Drinking water can run out', wrong: 'Water is made from seawater, which needs working pumps and power.',
+    does: ['Reservoirs are watched on every island', 'Below 30%, a ferry brings water from the island with the most', 'Water is protected before taps run dry'] },
+  { n: 4, demo: 'st-sea', jump: 'sentinel', title: 'Sea travel is dangerous in the monsoon', wrong: 'Cyclones make some sea lanes deadly; boats can go missing.',
+    does: ['Lanes under storms close; ferries wait or re-route', 'Boats file float plans; overdue boats trigger a search', 'Warnings escalate until one gets through, then a rescue launch goes'] },
+  { n: 5, demo: 'st-money', jump: 'brine', title: 'Trade must work without internet', wrong: 'Shops on a cut-off island still need to sell, and money must be trusted.',
+    does: ['SALT money is backed by real salt in the vaults', 'Payments are signed on the phone and settle later at Calder', 'Spending the same money twice is caught at the ledger'] },
+  { n: 6, demo: 'st-id', jump: 'pass', title: 'Proving who you are, offline', wrong: 'Officials on remote islands must check IDs and licences with no connection.',
+    does: ['The ID carries the ministry\'s digital signature', 'Any device checks it locally in about 2 ms', 'A forged licence fails at once; people can hide details they don\'t need to share'] },
+  { n: 7, demo: 'st-time', jump: 'sunbank', title: 'Three time zones', wrong: 'West, capital and east are an hour apart, so the sun and schedules differ.',
+    does: ['Every island runs on its own local clock', 'Solar forecasts follow each island\'s own sun', 'Alerts and receipts carry local time'] }
+];
+function story(ui) {
+  const run = ui.activeScenario && ui.activeScenario.chapter ? ui.activeScenario : null;
+  return `<div class="story-howto">
+      <div><b>① Pick a problem</b><span>Each card is one of Vespera's problems.</span></div>
+      <div><b>② Press ▶ Show me</b><span>It plays on the 3D map with captions.</span></div>
+      <div><b>③ Check the live numbers</b><span>They change as the OS works.</span></div>
+    </div>
+    <div class="ch-list">${CHAPTERS.map(c => {
+      const on = run && run.chapter === c.n;
+      const st = on ? run.steps[ui.scStep] : null;
+      return `<article class="ch-card ${on ? 'running' : ''}" style="--cc:${SCENARIOS.find(s => s.id === c.demo).color}">
+        <div class="ch-head"><span class="ch-n">${c.n}</span><div><h3>${c.title}</h3><p class="ch-wrong">${c.wrong}</p></div></div>
+        <div class="ch-body">
+          <svg class="ch-art" viewBox="0 0 240 108" role="img" aria-label="${c.title}">${ART[c.n]()}</svg>
+          <div class="ch-does"><div class="ch-k">What VESPERA OS does</div><ul>${c.does.map(d => `<li>${d}</li>`).join('')}</ul></div>
+        </div>
+        <div class="ch-k">Live proof, right now</div>
+        <div class="ch-proof">${PROOF[c.n]()}</div>
+        ${on ? `<div class="ch-now"><div class="ch-steps">${run.steps.map((s, i) => `<span class="${i < ui.scStep ? 'done' : i === ui.scStep ? 'cur' : ''}"></span>`).join('')}</div><b>Step ${ui.scStep + 1} of ${run.steps.length}:</b> ${st.title}</div>` : ''}
+        <div class="ch-actions"><button class="act-btn hub" data-demo="${c.demo}">${on ? '↻ Restart' : '▶ Show me'}</button><button class="link-btn" data-jump="${c.jump}">All details →</button></div>
+      </article>`; }).join('')}</div>`;
+}
 
 // ---------------------------------------------------------------- Overview
 // The autopilot: every problem the OS is handling on its own, newest first
@@ -85,7 +172,7 @@ function nation(ui, sub) {
       hubs: engine.trace ? `${engine.trace.what}: ${engine.trace.status}` : 'Ready to route between hubs',
       sentinel: `${engine.storms.length} storms · ${engine.lanes.filter(l => l.risk === 'closed').length} sea lanes closed`
     };
-    return section('Every system, one line each', 'live', `<div class="sys-grid">${MODULES.filter(m => m.id !== 'nation').map(m => `
+    return section('Every system, one line each', 'live', `<div class="sys-grid">${MODULES.filter(m => m.id !== 'nation' && m.id !== 'story').map(m => `
       <button class="sys-card" data-jump="${m.id}" style="--mc:${m.color}"><span class="sys-ic" style="color:${m.color}">${m.icon}</span>
       <span><b>${m.name}</b><em>${m.brand}</em><span class="sys-l">${lines[m.id]}</span></span></button>`).join('')}</div>`,
       'Click a system to open it. The System map (top bar) shows how they talk to each other.');
@@ -191,7 +278,7 @@ function tideline(ui, sub) {
       <li>It sends over the shortest path of radio links that are up (breadth-first search over the live network).</li>
       <li>If a link fails mid-way, the bundle returns to the sender\'s queue and is re-routed.</li>
       <li>If no path exists, it waits; a ferry docking at that island takes the waiting data by sea.</li>
-      <li>Power mode limits what leaves: normal = everything, saver = P0–P1, critical = P0 only.</li></ol>`)
+      <li>Power mode limits what leaves: normal = everything at full speed, saver = everything more slowly (alerts first), critical = only P0 alerts and P1 health records.</li></ol>`)
     + section('How it connects', 'how', connects([['sunbank', 'Listens to', 'Power mode sets how much each island may send'], ['sentinel', 'Listens to', 'Storms cut links; ferry lanes decide where data can sail'], ['brine', 'Tells', 'Delivers offline-signed payments to the Calder ledger'], ['hubs', 'Shows in', 'Message tracing and rerouting between island hubs']], NAMES))
     + section('Real use cases', 'how', useCases([['A clinic on Velo', 'Sends a patient record to Tamsin hospital while the direct link is down: it goes round via Neris.'], ['A cyclone week', 'Saltmere is cut off for two days; messages ride the ferry Gull to Calder.'], ['Battery running low', 'A remote island keeps sending emergency alerts while holding back ordinary chat.']]));
 }
@@ -406,5 +493,5 @@ function sentinel(ui, sub) {
     + section('Real use cases', 'how', useCases([['Cyclone season', 'Ferries are held, warnings go out by radio when the network is down.'], ['A missing boat', 'App and SMS fail in a squall; HF radio and a rescue launch bring the crew home.']]));
 }
 
-const RENDER = { nation, layers, tideline, sunbank, aqua, brine, pass, hubs, sentinel };
+const RENDER = { story, nation, layers, tideline, sunbank, aqua, brine, pass, hubs, sentinel };
 export function renderModule(ui, mod, sub) { return RENDER[mod](ui, sub); }

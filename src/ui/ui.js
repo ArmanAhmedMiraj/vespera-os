@@ -22,7 +22,7 @@ export class VesperaUI {
     this.sendFrom = 'velo';
     this.sendTo = 'saltmere';
     this.sendKind = 'message';
-    this.activeMod = 'nation';
+    this.activeMod = 'story';
     this.selectedIsland = null;
     this.explainMode = false;
     this.activeScenario = null;
@@ -245,6 +245,7 @@ export class VesperaUI {
     this.scTimer = setInterval(() => {
       if (this.scPaused || !this.activeScenario) return;
       const st = this.activeScenario.steps[this.scStep];
+      if (typeof st.follow === 'function' && !this.stage.follow) this.stage.follow = st.follow() || null;
       const age = performance.now() - this.stepStart;
       const ready = !st.until || st.until() || age > 40000;
       if (age >= (st.dur || 6500) && ready) this.advanceScenario();
@@ -256,11 +257,12 @@ export class VesperaUI {
     if (!sc) return;
     const st = sc.steps[this.scStep];
     this.stepStart = performance.now();
-    this.stage.follow = st.follow || null;
+    this.stage.follow = (typeof st.follow === 'function' ? st.follow() : st.follow) || null;
     st.run();
     this.openModule(st.mod, st.sub);
     if (st.ui) st.ui(this);
     if (st.cam) this.stage.flyTo(st.cam[0], st.cam[1], st.cam[2]);
+    if (sc.chapter) requestAnimationFrame(() => { const c = document.querySelector('.ch-card.running'); if (c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
     const card = document.getElementById('caption-card');
     card.classList.add('visible');
     document.getElementById('stage').classList.add('story');
