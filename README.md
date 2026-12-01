@@ -28,7 +28,8 @@ Vespera is a new island nation with no legacy infrastructure. Its brief gives it
 - **Real cryptography:** Harbor Pass signs every ID claim with ECDSA P-256 (browser WebCrypto) and verifies offline in about 2 ms; forging a claim fails verification. Double-spend payments are signed the same way.
 - **Seven guided scenarios:** Island independence, Monsoon landfall, Blackout on Velo, Boat overdue, Medical evacuation, Double-spend attempt, Offline ID check.
 - **System map:** the live event bus between modules, with event counts.
-- **Four themes:** Obsidian, Alabaster, Admiralty, Abyssal.
+- **Two themes:** Dark (Abyssal) and Light (Alabaster), one toggle in the top bar.
+- **Map window:** the 3D map can be docked beside the open system (drag the divider to resize), floated as a window you drag and resize from any edge, enlarged to fill the workspace, shown full screen, or hidden. Its mode, size and position are remembered.
 
 ## How the interface is organised
 
@@ -40,7 +41,7 @@ Nine systems sit in the left dock with plain names: **Overview, Resilience, Netw
 4. **Try it** controls: pick an island, drag its battery, cause a fault, send a water tanker, make a payment, cut an island off, verify or forge an ID, file a float plan, paint storms.
 5. **How it works**: the rules, how it connects to other systems, and real use cases.
 
-Every section is tagged **LIVE** (current state), **HISTORY** (what happened), **TRY IT** (controls) or **EXPLAINED**. Opening a system also switches the 3D map to that system's layers, and **Wide view** widens the panel.
+Every section is tagged **LIVE** (current state), **HISTORY** (what happened), **TRY IT** (controls) or **EXPLAINED**. Opening a system also switches the 3D map to that system's layers, and each system fills the workspace with large, multi-column sections.
 
 ## Architecture
 

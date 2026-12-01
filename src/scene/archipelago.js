@@ -14,7 +14,7 @@ export class Archipelago3D {
     this.ctx2d = canvas2d.getContext('2d');
     this.use2D = false;
     this.available = false;
-    this.activeTheme = 'obsidian';
+    this.activeTheme = 'abyssal';
     this.layers = { radio: true, power: true, water: true, sea: true, weather: true };
     this.paintStormMode = false;
 
@@ -73,7 +73,7 @@ export class Archipelago3D {
       this.buildRadioAndPackets();
       this.buildShipping();
       this.buildRain();
-      this.applyTheme('obsidian');
+      this.applyTheme('abyssal');
       this.available = true;
       this.resize();
     } catch (err) {

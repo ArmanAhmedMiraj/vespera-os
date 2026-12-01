@@ -69,14 +69,17 @@ export class VesperaUI {
 
   bindControls() {
     // 4-Theme Live Switcher
-    document.querySelectorAll('[data-theme-btn]').forEach(btn => {
-      btn.onclick = () => {
-        const t = btn.dataset.themeBtn;
-        document.documentElement.setAttribute('data-theme', t);
-        document.querySelectorAll('[data-theme-btn]').forEach(b => b.classList.toggle('active', b === btn));
-        this.stage.applyTheme(t);
-      };
-    });
+    // Two themes: Abyssal (dark) and Alabaster (light), switched by one toggle
+    const setTheme = t => {
+      document.documentElement.setAttribute('data-theme', t);
+      this.stage.applyTheme(t);
+      try { localStorage.setItem('vespera-theme', t); } catch (e) { /* storage unavailable */ }
+    };
+    let saved = 'abyssal';
+    try { saved = localStorage.getItem('vespera-theme') || 'abyssal'; } catch (e) { /* storage unavailable */ }
+    setTheme(saved === 'alabaster' ? 'alabaster' : 'abyssal');
+    document.getElementById('theme-toggle').onclick = () =>
+      setTheme(document.documentElement.getAttribute('data-theme') === 'alabaster' ? 'abyssal' : 'alabaster');
 
     // Season & Speed
     document.querySelectorAll('[data-season]').forEach(btn => {
@@ -317,7 +320,7 @@ export class VesperaUI {
     morph(el, `
       <div class="mod-hero" style="--mc:${mod.color}">
         <div class="breadcrumb"><button data-jump="nation">Overview</button> › <span>${mod.name}</span>
-          <button class="wide-btn" data-act="wide" title="Wider panel">${this.wide ? '⇥ Narrow' : '⇤ Wide view'}</button></div>
+</div>
         <div class="mod-header">
           <div class="mod-icon" style="color:${mod.color}">${mod.icon}</div>
           <div><div class="mod-title">${mod.name} <span class="mod-brand">${mod.brand}</span></div><div class="mod-purpose">${what}</div></div>

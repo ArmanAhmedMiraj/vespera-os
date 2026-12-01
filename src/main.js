@@ -4,6 +4,7 @@ import './styles/main.css';
 import { engine } from './engine/engine.js';
 import { Archipelago3D } from './scene/archipelago.js';
 import { VesperaUI } from './ui/ui.js';
+import { initMapWindow } from './ui/mapwindow.js';
 
 let ui = null;
 const stage3D = new Archipelago3D(
@@ -19,6 +20,10 @@ const stage3D = new Archipelago3D(
 );
 ui = new VesperaUI(stage3D);
 window.addEventListener('resize', () => stage3D.resize());
+// The map lives in a window that can be docked, floated, resized or made full screen;
+// whenever its size changes, the 3D renderer is resized to match.
+initMapWindow(() => stage3D.resize());
+new ResizeObserver(() => stage3D.resize()).observe(document.getElementById('stage'));
 
 let last = performance.now();
 let panelTimer = 0;
