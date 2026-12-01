@@ -553,3 +553,34 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .svc { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; padding: 4px 0; border-bottom: 1px solid var(--edge); }
 .svc:last-child { border-bottom: none; }
 .act-btn.hub { border-color: var(--hub); color: var(--hub); }
+
+/* =========================================================================
+   RESILIENCE: map labels for data on ferries, queues and deliveries; notifications
+   ========================================================================= */
+.ferry-label, .queue-label, .pop-label {
+  position: absolute; transform: translate(-50%, -100%); white-space: nowrap; pointer-events: none;
+  font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 5px; opacity: 0;
+  background: rgba(9, 13, 20, 0.85); transition: opacity 200ms;
+}
+.ferry-label { color: #45D6C4; border: 1px solid #45D6C4; }
+.queue-label { color: #F3F0E8; border: 1px solid rgba(243, 240, 232, 0.4); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; }
+.queue-label.cut { color: #F3C25A; border-color: #F3C25A; }
+.pop-label { font-size: 12px; border: 1px solid #7BDC8A; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); }
+.toast.major {
+  font-size: 12.5px; font-weight: 600; padding: 9px 11px; border-left-width: 4px;
+  display: flex; gap: 8px; align-items: flex-start; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+.toast.major .ti { font-size: 15px; line-height: 1.1; }
+.stage.story .toast-stack { display: flex; top: auto; }
+.stage.story .toast:not(.major) { display: none; }
+.stage.story .stage-right-hud { top: 190px; }
+.layer-card { background: var(--panel-2); border: 1px solid var(--edge); border-radius: 9px; padding: 10px 11px; display: flex; flex-direction: column; gap: 6px; }
+.layer-card .lc-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.layer-card .lc-n { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--hub); }
+.layer-card .lc-t { font-family: 'Sora', sans-serif; font-size: 13px; font-weight: 600; }
+.layer-card .lc-d { font-size: 11.5px; color: var(--mute); }
+.layer-card .lc-live { font-size: 11.5px; font-family: 'JetBrains Mono', monospace; }
+.layer-card .btn-row .act-btn { min-height: 32px; font-size: 11.5px; }
+.pq { display: grid; grid-template-columns: 70px 1fr 34px; gap: 6px; align-items: center; font-size: 11.5px; }
+.pq-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--edge); }
+.pq-bar i { display: block; height: 100%; }

@@ -155,6 +155,9 @@ export class VesperaEngine {
       cryptoKey: null, signatures: {}, sigHex: {}
     };
     this.facilities = buildFacilities(this.islands);
+    // Store-and-forward queues: waiting bundles per island by priority [P0 alerts, P1 health, P2 payments, P3 messages]
+    this.islands.forEach(i => { i.qp = [0, 0, 0, 0]; i.qAcc = 0; i.drainAcc = 0; });
+    this.pops = [];          // short "delivered" pop-ups shown on the 3D map
     this.links.forEach(l => { l.state = 'active'; l.restoredAt = 0; });
     this.timeline = [];      // disruption and recovery timeline shown in the Hubs module
     this.trace = null;       // the message or supply run currently being routed
@@ -336,7 +339,7 @@ export class VesperaEngine {
     this.traceEvent(`${what} sent: ${this.getIsland(fromId).name} hub → ${this.getIsland(toId).name} hub`);
     if (blocked.length) this.traceEvent(`Normal route blocked: ${[...new Set(blocked.map(b => b.reason))].join(', ')}`, 'down');
     if (alt) this.traceEvent(blocked.length ? `Alternative route chosen: ${this.names(alt.path)}` : `Route: ${this.names(alt.path)}`, 'route');
-    else this.traceEvent(`No path: held at ${this.getIsland(fromId).name} (store-and-forward)`, 'down');
+    else { this.traceEvent(`No path: held at ${this.getIsland(fromId).name} (store-and-forward)`, 'down'); this.emit('tideline', 'nation', `${what} stored at ${this.getIsland(fromId).name} hub — no working path yet`, fromId, { level: 'major', icon: '⏸' }); }
     this.emit('tideline', 'nation', tr.why.split('.')[0], toId);
   }
 
@@ -370,6 +373,7 @@ export class VesperaEngine {
         this.traceEvent(`${this.getIsland(a).name}–${this.getIsland(b).name} failed mid-route; rerouted: ${this.names(alt.path)}`, 'route');
       } else {
         tr.status = 'waiting';
+        this.emit('tideline', 'nation', `${tr.what} held at ${this.getIsland(a).name} hub — no working path, it will leave when one opens`, a, { level: 'major', icon: '⏸' });
         this.traceEvent(`${this.getIsland(a).name}–${this.getIsland(b).name} failed; held at ${this.getIsland(a).name} hub until a path opens`, 'down');
       }
       this.traceVersion++;
@@ -384,7 +388,8 @@ export class VesperaEngine {
         this.tracesDelivered++;
         const secs = ((tr.deliveredAt - tr.startedAt) / 1000).toFixed(1);
         this.traceEvent(`Delivered to ${this.getIsland(tr.to).name} hub · ${tr.path.length - 1} hops · ${secs} s${tr.reroutes ? ` · rerouted ${tr.reroutes}×` : ''}`, 'up');
-        this.emit('tideline', 'nation', `${tr.what} delivered to ${this.getIsland(tr.to).name}`, tr.to);
+        this.emit('tideline', 'nation', `${tr.what} delivered to ${this.getIsland(tr.to).name} hub — received`, tr.to, { level: 'major', icon: '✅' });
+        this.addPop(tr.to, `✅ ${tr.what} received`, '#FFD166');
       } else {
         this.traceEvent(`Passed through ${this.getIsland(tr.at).name} hub`);
       }
@@ -392,8 +397,9 @@ export class VesperaEngine {
   }
 
   on(fn) { this.listeners.push(fn); }
-  emit(source, target, text, islandId) {
-    const evt = { source, target, text, islandId: islandId || 'calder', time: this.formatClock(0) };
+  // opts.level 'major' makes the UI show a prominent notification; opts.icon is shown beside it.
+  emit(source, target, text, islandId, opts = {}) {
+    const evt = { source, target, text, islandId: islandId || 'calder', time: this.formatClock(0), level: opts.level || 'info', icon: opts.icon || '' };
     this.log.unshift(evt);
     if (this.log.length > 40) this.log.pop();
     const k = `${source}->${target}`;
@@ -444,6 +450,11 @@ export class VesperaEngine {
       isl.cutOff = false;
       this.storms = this.storms.filter(s => Math.hypot(s.x - isl.x, s.y - isl.y) > isl.radius * 2);
       this.addTimeline('info', `${isl.name}: storm cleared and connection restored`);
+    } else if (type === 'alert.send') {
+      this.sendAlert(payload);
+    } else if (type === 'queue.seed') {
+      const isl = this.getIsland(payload.id);
+      for (let i = 0; i < payload.n; i++) this.addBundle(isl);
     } else if (type === 'trace.send') {
       this.sendTrace(payload.kind, payload.from, payload.to);
     } else if (type === 'sentinel.floatplan') {
@@ -455,18 +466,64 @@ export class VesperaEngine {
 
   // A ferry reaching harbour unloads the data bundles it carries and picks up bundles
   // from islands that have no working radio link (the ferry acts as a "data mule").
+  // ---------- store-and-forward queue helpers ----------
+  syncQueue(isl) { isl.queue = isl.qp.reduce((s, v) => s + v, 0); }
+  addBundle(isl, pri) {
+    if (pri === undefined) { const r = Math.random(); pri = r < 0.06 ? 0 : r < 0.2 ? 1 : r < 0.55 ? 2 : 3; }
+    if (isl.queue < 60) isl.qp[pri]++;
+    this.syncQueue(isl);
+  }
+  // Removes up to n bundles, highest priority first, never below maxPri. Returns how many.
+  takeBundles(isl, n, maxPri = 3) {
+    let took = 0;
+    for (let p = 0; p <= maxPri && took < n; p++) {
+      const k = Math.min(isl.qp[p], n - took);
+      isl.qp[p] -= k; took += k;
+    }
+    this.syncQueue(isl);
+    return took;
+  }
+  // What an island may send right now, from its power mode
+  sendPolicy(isl) {
+    if (!isl.linked) return { maxPri: -1, rate: 0, text: 'No working link: everything waits (ferries may carry it)' };
+    if (isl.mode === 'critical') return { maxPri: 0, rate: 0.6, text: 'Critical power: only P0 alerts are sent' };
+    if (isl.mode === 'saver') return { maxPri: 1, rate: 1.0, text: 'Saver power: P0 alerts and P1 health first; P2–P3 wait' };
+    return { maxPri: 3, rate: 2.2, text: 'Normal: all priorities sent, P0 first' };
+  }
+  addPop(islandId, text, color = '#7BDC8A') {
+    this.pops.push({ islandId, text, color, t0: performance.now() });
+    if (this.pops.length > 8) this.pops.shift();
+  }
+  // Sends an emergency alert from an island: P0 jumps the queue and goes even on critical power.
+  sendAlert(islandId) {
+    const isl = this.getIsland(islandId);
+    if (isl.linked) {
+      this.tideline.delivered++;
+      this.emit('tideline', 'nation', `P0 emergency alert from ${isl.name} sent immediately — it jumps every queue, even on ${isl.mode} power`, isl.id, { level: 'major', icon: '🚨' });
+      this.addPop(isl.id, '🚨 P0 alert sent', '#FF6A48');
+    } else {
+      this.addBundle(isl, 0);
+      this.emit('tideline', 'nation', `P0 alert from ${isl.name} queued first in line — no working link yet`, isl.id, { level: 'major', icon: '🚨' });
+    }
+  }
+
   ferryDock(f, islandId) {
     const isl = this.getIsland(islandId);
     if (!isl) return;
     if (f.cargo > 0) {
       this.tideline.delivered += f.cargo;
-      f.cargo = 0;
+      this.tideline.ferryDelivered = (this.tideline.ferryDelivered || 0) + f.cargo;
+      this.emit('tideline', 'nation', `Ferry ${f.name} delivered ${f.cargo} data bundles at ${isl.name} — the messages reach people`, isl.id, { level: 'major', icon: '✉' });
+      this.addPop(isl.id, `✉ ${f.cargo} messages delivered by ferry ${f.name}`, '#7BDC8A');
+      this.addTimeline('up', `Ferry ${f.name} delivered ${f.cargo} bundles at ${isl.name}`);
+      f.cargo = 0; f.cargoFrom = null;
     }
     if (!isl.linked && isl.queue >= 1) {
-      const load = Math.min(8, Math.floor(isl.queue));
-      isl.queue -= load;
-      f.cargo += load;
-      this.emit('tideline', 'nation', `Ferry ${f.name} carries ${load} bundles from ${isl.name} by sea`, isl.id);
+      const load = this.takeBundles(isl, 10, 3);
+      f.cargo += load; f.cargoFrom = isl.id;
+      this.emit('tideline', 'nation', `Radio is down on ${isl.name}: ferry ${f.name} loaded ${load} data bundles and carries them by sea`, isl.id, { level: 'major', icon: '⛴' });
+      this.addPop(isl.id, `⛴ ${load} bundles loaded on ${f.name}`, '#45D6C4');
+      this.addTimeline('route', `Ferry ${f.name} loaded ${load} bundles at ${isl.name}`);
     }
   }
 
@@ -553,18 +610,30 @@ export class VesperaEngine {
       const hasUpLink = this.links.some(l => l.up && (l.a === isl.id || l.b === isl.id));
       if (isl.linked && !hasUpLink) {
         isl.independentSince = this.formatClock(isl.zone);
-        this.emit('tideline', 'nation', `${isl.name} hub switched to INDEPENDENT MODE — local services keep running`, isl.id);
+        this.emit('tideline', 'nation', `Radio lost on ${isl.name}: hub in independent mode, messages now stored and forwarded`, isl.id, { level: 'major', icon: '📡' });
         this.addTimeline('down', `${isl.name} hub in independent mode: local services running, national sync paused`);
       } else if (!isl.linked && hasUpLink) {
-        this.emit('tideline', 'nation', `${isl.name} hub reconnected — syncing ${Math.round(isl.queue)} queued bundles`, isl.id);
+        this.emit('tideline', 'nation', `${isl.name} back online — sending ${Math.round(isl.queue)} waiting bundles, alerts first`, isl.id, { level: 'major', icon: '📶' });
+        if (isl.queue >= 1) this.addPop(isl.id, `📶 ${Math.round(isl.queue)} waiting messages released`, '#7BDC8A');
         this.addTimeline('up', `${isl.name} hub reconnected, syncing ${Math.round(isl.queue)} queued bundles`);
       }
       isl.linked = hasUpLink;
+      // Store-and-forward: new bundles pile up while an island cannot send them all;
+      // the send policy drains them in priority order (P0 first) as power and links allow.
+      const pol = this.sendPolicy(isl);
       if (!hasUpLink || isl.mode !== 'normal') {
-        isl.queue = Math.min(48, isl.queue + sDt * 0.65);
+        isl.qAcc += sDt * 0.65;
+        while (isl.qAcc >= 1) { isl.qAcc -= 1; this.addBundle(isl); }
         if (!hasUpLink && Math.random() < 0.02 * sDt) this.brine.offlineSigned++;
-      } else if (isl.queue > 0) {
-        isl.queue = Math.max(0, isl.queue - sDt * 2.2);
+      }
+      if (pol.maxPri >= 0 && isl.queue > 0) {
+        isl.drainAcc += sDt * pol.rate;
+        const n = Math.floor(isl.drainAcc);
+        if (n > 0) {
+          isl.drainAcc -= n;
+          const sent = this.takeBundles(isl, n, pol.maxPri);
+          this.tideline.delivered += sent;
+        }
       }
 
       // Salt humidity
@@ -611,7 +680,7 @@ export class VesperaEngine {
         const kinds = ['P0', 'P1', 'P2', 'P3', 'P3', 'P2'];
         this.packets.push({ path, hop: 0, from: path[0], to: path[1], t: 0, kind: kinds[Math.floor(Math.random() * kinds.length)], born: performance.now() });
       } else if (src !== dst) {
-        src.queue = Math.min(48, src.queue + 1); // no route: the bundle waits on the island
+        this.addBundle(src, ['P0', 'P1', 'P2', 'P3'].indexOf(['P0', 'P1', 'P2', 'P3', 'P3', 'P2'][Math.floor(Math.random() * 6)])); // no route: the bundle waits on the island
       }
     }
     for (let i = this.packets.length - 1; i >= 0; i--) {
@@ -619,7 +688,7 @@ export class VesperaEngine {
       const lk = this.links.find(l => (l.a === pk.from && l.b === pk.to) || (l.b === pk.from && l.a === pk.to));
       if (!lk || !lk.up) { // link died mid-flight: the bundle falls back into the sender's queue
         const isl = this.getIsland(pk.from);
-        isl.queue = Math.min(48, isl.queue + 1);
+        this.addBundle(isl, Number(pk.kind.slice(1)));
         this.packets.splice(i, 1);
         continue;
       }

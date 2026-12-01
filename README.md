@@ -22,8 +22,9 @@ Vespera is a new island nation with no legacy infrastructure. Its brief gives it
 ## What it does
 
 - **3D archipelago (Three.js):** 8 sculpted islands, radio arcs with moving data packets, battery columns, reservoir discs, ferries, storms with rain, and a custom ocean shader. Orbit, pan, zoom, click islands, paint storms. 2D fallback when WebGL is unavailable.
+- **Resilience tab: seven layers against an unreliable internet, each with its own guided demo.** (1) every island runs on its own hub, (2) many paths: rerouting around failed links, (3) store-and-forward queues, (4) ferries carry data when radio is gone, with crates on deck and delivery notifications, (5) priority P0–P3: alerts first on low power, (6) services that need no internet (offline ID and payments), (7) backup warning channels. Notifications announce radio loss, ferry loading, delivery and reconnection; the map shows waiting messages, data at sea and messages delivered.
 - **Independent island hubs (signature feature):** every island has real 3D facilities: operations hub, homes, hospital or clinic, market, school, police, fire, government office, solar farm, water works, port, salt works. Put a storm over an island or cut it off and its hub switches to independent mode: local services keep running, national services queue. Send an emergency message (radio) or medical supplies (by sea) between any two hubs and watch VESPERA OS detect the blocked route, explain why, and take the shortest working alternative.
-- **Eight modules:** Nation, Tideline, Sunbank, Aqua, Brine, Harbor Pass, Hubs, Sentinel. Each has its own panel, live figures, a legend for its map layer, and a "how it works" explanation.
+- **Nine modules:** Nation, Resilience, Tideline, Sunbank, Aqua, Brine, Harbor Pass, Hubs, Sentinel. Each has its own panel, live figures, a legend for its map layer, and a "how it works" explanation.
 - **Real cryptography:** Harbor Pass signs every ID claim with ECDSA P-256 (browser WebCrypto) and verifies offline in about 2 ms; forging a claim fails verification. Double-spend payments are signed the same way.
 - **Seven guided scenarios:** Island independence, Monsoon landfall, Blackout on Velo, Boat overdue, Medical evacuation, Double-spend attempt, Offline ID check.
 - **System map:** the live event bus between modules, with event counts.
@@ -62,7 +63,7 @@ npm run dev      # http://localhost:5173
 npm run build    # production build in dist/
 ```
 
-**Keyboard:** 1–8 open modules · E explain mode · M system map · Esc closes / ends a scenario.
+**Keyboard:** 1–9 open modules · E explain mode · M system map · Esc closes / ends a scenario.
 
 ## Honest limits
 

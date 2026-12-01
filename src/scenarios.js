@@ -3,6 +3,13 @@
 import { engine } from './engine/engine.js';
 
 export const SCENARIOS = [
+  { id: 'independence', name: 'Island independence', desc: 'Storm cuts Kestrel off; message reroutes', color: 'var(--hub)', steps: [
+    { title: 'A severe storm parks over Kestrel', body: 'Every radio link to Kestrel fails. Its hub detects it is cut off and switches to independent mode: the amber dome shows the island now runs on its own.', mod: 'hubs', cam: [-45, -180, 330], run: () => { engine.act('speed.set', 1); engine.act('island.storm', 'kestrel'); } },
+    { title: 'Kestrel keeps working on its own', body: 'Homes, the clinic, solar and water keep running on local infrastructure. Only national sync and inter-island messages wait in the hub queue.', mod: 'hubs', cam: [-45, -180, 170], run: () => {} },
+    { title: 'Velo sends an emergency message to Saltmere', body: 'The normal route runs through Kestrel. VESPERA OS sees that route is blocked and picks the shortest path over links that still work: Velo → Neris → Calder → Saltmere.', mod: 'hubs', cam: [0, 10, 640], run: () => { engine.act('trace.send', { kind: 'message', from: 'velo', to: 'saltmere' }); } },
+    { title: 'Delivered around the storm', body: 'The message hops hub to hub along the gold route and arrives at Saltmere. The panel shows why the route was chosen and every hop it took.', mod: 'hubs', cam: [0, 10, 640], run: () => {} },
+    { title: 'Storm clears, Kestrel reconnects', body: 'Links turn green as they come back, Kestrel leaves independent mode and its queued bundles sync with the rest of the nation.', mod: 'hubs', cam: [-45, -180, 330], run: () => { engine.act('island.restore', 'kestrel'); } }
+  ]},
   { id: 'cyclone', name: 'Monsoon landfall', desc: 'Cyclone severs links & holds ferries', color: 'var(--tide)', steps: [
     { title: 'Cyclone enters western sea', body: 'A rotating cyclone forms west of Saltmere. Speed shifts to 4× as storm clouds darken the ocean.', mod: 'sentinel', cam: [-340, -60, 340], run: () => { engine.act('speed.set', 4); engine.act('season.set', 'monsoon'); engine.act('storm.paint', { x: 165, y: 245, r: 105, vx: 6.5, cyclone: true }); } },
     { title: 'Radio links sever — Tideline reroutes', body: 'Links snap red as the cyclone crosses Saltmere. Packets reroute automatically via Kestrel while Saltmere queues bundles.', mod: 'tideline', cam: [-220, -40, 390], run: () => {} },
@@ -51,5 +58,43 @@ export const SCENARIOS = [
     { title: 'Verify Lina Marrow offline', body: 'Harbor officer checks Lina’s pass against the cached ministry key with zero network.', mod: 'pass', cam: [390, -55, 230], run: () => { engine.pass.forged = false; engine.verifyPass(); } },
     { title: 'Forge licence — instant rejection', body: 'Tampering with a single byte of the licence fails ECDSA verification immediately.', mod: 'pass', cam: [390, -55, 230], run: () => { engine.pass.forged = true; engine.verifyPass(); } },
     { title: 'Selective disclosure', body: 'Lina restores her valid pass and hides Birth Year & Wallet—the licence still verifies cleanly.', mod: 'pass', cam: [390, -55, 230], run: () => { engine.pass.forged = false; engine.pass.claims[1].hidden = true; engine.pass.claims[3].hidden = true; engine.verifyPass(); } }
+  ]},
+
+  // ---------- Resilience layer demos (launched from the Resilience tab) ----------
+  { id: 'layer1', hidden: true, name: 'Layer 1 · Each island works on its own', desc: '', color: 'var(--hub)', steps: [
+    { title: 'Radio outage on Saltmere', body: 'Every radio link to Saltmere drops. Its hub notices it is cut off and switches to independent mode: watch the amber dome rise and the notification arrive.', mod: 'hubs', cam: [-365, -65, 300], run: () => { engine.act('speed.set', 1); engine.act('island.cut', 'saltmere'); }, ui: u => { u.hubSel = 'saltmere'; } },
+    { title: 'The clinic keeps treating patients', body: 'Saltmere Clinic runs on the island microgrid and local records. Primary care, triage and the medicine store are LOCAL; only referrals to Tamsin are queued.', mod: 'hubs', cam: [-365, -65, 140], run: () => {}, ui: u => { u.selectedFacility = 'saltmere-clinic-1'; } },
+    { title: 'Shops and homes carry on', body: 'The market keeps selling and takes offline Brine payments; homes keep power and water. Only national settlement and inter-island messages wait.', mod: 'hubs', cam: [-365, -65, 160], run: () => {}, ui: u => { u.selectedFacility = 'saltmere-market-1'; } },
+    { title: 'Radio restored, Saltmere rejoins', body: 'The hub reconnects, its links flash green and the queued messages are released, alerts first.', mod: 'hubs', cam: [-365, -65, 300], run: () => { engine.act('island.restore', 'saltmere'); }, ui: u => { u.hubSel = 'saltmere'; } }
+  ]},
+  { id: 'layer2', hidden: true, name: 'Layer 2 · Many paths, not one', desc: '', color: 'var(--hub)', steps: [
+    { title: 'A storm sits on Kestrel', body: 'The radio links through Kestrel go red. Kestrel is a relay on the normal route from the east to the west.', mod: 'hubs', cam: [-45, -180, 330], run: () => { engine.act('speed.set', 1); engine.act('island.storm', 'kestrel'); }, ui: u => { u.hubSel = 'kestrel'; } },
+    { title: 'Velo sends an emergency message to Saltmere', body: 'The normal route goes through Kestrel and is blocked (red). VESPERA OS picks the shortest route over links that still work (gold): Velo → Neris → Calder → Saltmere.', mod: 'hubs', cam: [0, 10, 640], run: () => { engine.act('trace.send', { kind: 'message', from: 'velo', to: 'saltmere' }); } },
+    { title: 'Hub to hub, around the storm', body: 'Watch the gold message hop through Neris and Calder. The panel shows the reason the route was chosen.', mod: 'hubs', cam: [0, 10, 640], run: () => {}, until: () => engine.trace && engine.trace.status === 'delivered' },
+    { title: 'Received at Saltmere', body: 'Delivered with no internet backbone at all, only island-to-island radio. Clearing the storm now restores the normal route.', mod: 'hubs', cam: [0, 10, 640], run: () => { engine.act('island.restore', 'kestrel'); } }
+  ]},
+  { id: 'layer3', hidden: true, name: 'Layer 3 · Store, then forward', desc: '', color: 'var(--hub)', steps: [
+    { title: 'Velo loses every link', body: 'A radio outage cuts Velo off completely. Messages created on Velo now pile up in its hub: watch the 📦 counter above the island grow.', mod: 'tideline', cam: [390, -55, 300], run: () => { engine.act('speed.set', 1); engine.act('island.cut', 'velo'); engine.act('queue.seed', { id: 'velo', n: 6 }); } },
+    { title: 'A message for Velo has nowhere to go', body: 'Saltmere sends an emergency message to Velo. There is no working path, so it is stored at the Saltmere hub instead of being lost.', mod: 'hubs', cam: [0, 10, 640], run: () => { engine.act('trace.send', { kind: 'message', from: 'saltmere', to: 'velo' }); } },
+    { title: 'Nothing is lost while it waits', body: 'Both queues hold their messages safely, sorted by priority. The Tideline panel shows exactly what is waiting on each island.', mod: 'tideline', cam: [390, -55, 300], run: () => {} },
+    { title: 'Link returns: everything goes out', body: 'Velo reconnects. Its queue drains alerts first, and the stored message leaves Saltmere at once.', mod: 'hubs', cam: [0, 10, 640], run: () => { engine.act('island.restore', 'velo'); }, until: () => engine.trace && engine.trace.status === 'delivered' },
+    { title: 'Delivered late, but delivered', body: 'Store-and-forward turned a broken network into a slow one. For an island nation, slow beats lost.', mod: 'tideline', cam: [390, -55, 300], run: () => {} }
+  ]},
+  { id: 'layer4', hidden: true, name: 'Layer 4 · Ferries carry data', desc: '', color: 'var(--hub)', steps: [
+    { title: 'Saltmere radio goes down', body: 'All of Saltmere\'s radio links fail, but the sea is calm. Its messages start waiting in the hub queue.', mod: 'tideline', cam: [-365, -65, 260], run: () => {
+      engine.act('speed.set', 2); engine.act('island.cut', 'saltmere'); engine.act('queue.seed', { id: 'saltmere', n: 10 });
+      const g = engine.ferries.find(f => f.name === 'Gull'); g.pos = 0.3; g.dir = -1; g.cargo = 0;
+    } },
+    { title: 'Ferry Gull loads the data', body: 'Gull docks at Saltmere and its hub hands over the waiting bundles, highest priority first. Look for the glowing crates on deck and the cargo label.', mod: 'tideline', cam: [-330, -60, 200], follow: 'Gull', run: () => {}, until: () => engine.ferries.find(f => f.name === 'Gull').cargo > 0 },
+    { title: 'Data at sea', body: 'The ferry is now part of the network. It carries the messages across to Calder, where the radio still works.', mod: 'tideline', cam: [-198, -43, 230], follow: 'Gull', run: () => {}, until: () => engine.ferries.find(f => f.name === 'Gull').cargo === 0 },
+    { title: 'Delivered at Calder', body: 'Gull unloads at Calder and the messages go straight onto the working network. People on other islands receive them.', mod: 'tideline', cam: [-30, -20, 260], run: () => {} },
+    { title: 'Radio restored', body: 'Saltmere\'s radio comes back and its remaining queue drains, alerts first.', mod: 'tideline', cam: [0, 10, 640], run: () => { engine.act('island.restore', 'saltmere'); engine.act('speed.set', 1); } }
+  ]},
+  { id: 'layer5', hidden: true, name: 'Layer 5 · Most important first', desc: '', color: 'var(--hub)', steps: [
+    { title: 'Velo\'s battery drops into saver mode', body: 'Sunbank tells Tideline that power is low. Velo now sends only P0 alerts and P1 health records; payments and messages wait.', mod: 'tideline', cam: [390, -55, 260], run: () => { engine.act('speed.set', 1); const v = engine.getIsland('velo'); v.fault = true; v.battery = 30; engine.act('queue.seed', { id: 'velo', n: 14 }); } },
+    { title: 'P2 and P3 wait their turn', body: 'In the queue bars, red P0 and green P1 drain while white P2 and teal P3 stay. The panel states the rule Velo is following.', mod: 'tideline', cam: [390, -55, 260], run: () => {} },
+    { title: 'Critical: alerts only', body: 'Below 18% battery, Velo sends nothing but P0 emergency alerts. Everything else is kept safe in the queue.', mod: 'tideline', cam: [390, -55, 260], run: () => { engine.getIsland('velo').battery = 15; } },
+    { title: 'An emergency alert still goes out at once', body: 'A P0 alert from Velo jumps every queue and leaves immediately, even on critical power.', mod: 'tideline', cam: [390, -55, 260], run: () => { engine.act('alert.send', 'velo'); } },
+    { title: 'Power back: the rest follows in order', body: 'The inverter is fixed. Velo returns to normal mode and drains the waiting bundles: P0, then P1, P2, P3.', mod: 'tideline', cam: [390, -55, 260], run: () => { const v = engine.getIsland('velo'); v.fault = false; v.battery = 80; } }
   ]}
 ];

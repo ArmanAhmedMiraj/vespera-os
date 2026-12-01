@@ -2,6 +2,8 @@
 export const MODULES = [
   { id: 'nation',   name: 'Nation',   color: 'var(--accent)', purpose: 'Archipelago-wide health matrix & live event log',
     icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>' },
+  { id: 'layers',   name: 'Resilience', color: 'var(--hub)', purpose: 'Seven ways VESPERA OS survives an unreliable internet — demo each one',
+    icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg>' },
   { id: 'tideline', name: 'Tideline', color: 'var(--tide)',   purpose: 'Delay-tolerant radio & ferry-mule data backbone',
     icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 17l5-5 4 4 7-9"/><circle cx="20" cy="7" r="2"/></svg>' },
   { id: 'sunbank',  name: 'Sunbank',  color: 'var(--sun)',    purpose: 'Tri-zone solar microgrids & priority load-shedding',

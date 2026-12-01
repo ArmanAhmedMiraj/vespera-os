@@ -359,8 +359,16 @@ export class Archipelago3D {
       wake.rotation.x = -Math.PI / 2;
       wake.position.set(0, 0.8, -11);
       ship.add(wake);
+      // Data crates on deck: visible when the ferry carries queued bundles (ferry as "data mule")
+      const crates = [];
+      for (let k = 0; k < 6; k++) {
+        const c = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), new THREE.MeshBasicMaterial({ color: 0x45D6C4 }));
+        c.position.set(k % 2 ? 1 : -1, 3.6 + Math.floor(k / 4) * 1.6, 2.6 - Math.floor((k % 4) / 2) * 1.8);
+        c.visible = false;
+        ship.add(c); crates.push(c);
+      }
       this.groups.sea.add(ship);
-      this.ferryMeshes.push({ f, ship, hull, wake });
+      this.ferryMeshes.push({ f, ship, hull, wake, crates });
     });
 
     // Fishing Boat & Search Ring
@@ -577,6 +585,12 @@ export class Archipelago3D {
   render(t) {
     if (this.use2D || !this.available) { this.render2D(); return; }
 
+    // Camera can follow a moving ferry during a guided demo
+    if (this.follow) {
+      const fo = this.ferryMeshes.find(x => x.f.name === this.follow);
+      if (fo) { this.camGoalTarget.x = fo.ship.position.x; this.camGoalTarget.z = fo.ship.position.z; }
+    }
+
     // Smooth camera interpolation
     this.camTarget.x += (this.camGoalTarget.x - this.camTarget.x) * 0.08;
     this.camTarget.z += (this.camGoalTarget.z - this.camTarget.z) * 0.08;
@@ -680,6 +694,9 @@ export class Archipelago3D {
         fObj.ship.rotation.y = Math.atan2(tan.x, tan.z) + (fObj.f.dir < 0 ? Math.PI : 0);
         fObj.hull.material.color.setHex(fObj.f.held ? 0xFF6A48 : (fObj.f.water ? 0x6AA6FF : 0xF2EFE6));
         fObj.wake.visible = !fObj.f.held;
+        const nC = Math.min(6, Math.ceil(fObj.f.cargo / 2));
+        fObj.crates.forEach((c, k) => { c.visible = k < nC; c.material.color.setHex(Math.sin(t * 6 + k) > 0 ? 0x45D6C4 : 0x9FF5EA); });
+        if (fObj.f.cargo > 0) fObj.ship.scale.setScalar(1.35); else fObj.ship.scale.setScalar(1);
       }
     }
     const boat = engine.boats[0];
@@ -826,6 +843,45 @@ export class Archipelago3D {
         ? `${isl.name} (${Math.round(isl.battery)}%⚡ ${Math.round(isl.water)}%💧)${isl.linked ? '' : ' · independent'}`
         : (isl.linked ? isl.name : `${isl.name} · independent mode`);
     });
+    // Ferry cargo labels, island queue counters and delivery pop-ups
+    if (!this.extraLabels) {
+      this.extraLabels = {};
+      const mk = cls => { const el = document.createElement('div'); el.className = cls; container.appendChild(el); return el; };
+      this.ferryMeshes.forEach(fo => { this.extraLabels['f-' + fo.f.name] = mk('ferry-label'); });
+      engine.islands.forEach(i => { this.extraLabels['q-' + i.id] = mk('queue-label'); });
+      this.popEls = [];
+    }
+    this.ferryMeshes.forEach(fo => {
+      const el = this.extraLabels['f-' + fo.f.name];
+      if (fo.f.cargo <= 0 || !this.layers.sea) { el.style.opacity = '0'; return; }
+      if (!place(el, fo.ship.position.clone().add(new THREE.Vector3(0, 10, 0)).project(this.camera))) return;
+      el.style.opacity = '1';
+      const from = fo.f.cargoFrom ? engine.getIsland(fo.f.cargoFrom).name : '';
+      el.textContent = `⛴ ${fo.f.name} · 📦 ${fo.f.cargo} data bundles${from ? ' from ' + from : ''}`;
+    });
+    engine.islands.forEach(isl => {
+      const el = this.extraLabels['q-' + isl.id];
+      const q = Math.round(isl.queue);
+      if (q < 1) { el.style.opacity = '0'; return; }
+      if (!place(el, new THREE.Vector3(isl.x - 500, (this.hubY[isl.id] || 20) + 14, isl.y - 300).project(this.camera))) return;
+      el.style.opacity = '1';
+      el.textContent = `📦 ${q} waiting${isl.qp[0] ? ` · ${isl.qp[0]} P0` : ''}`;
+      el.classList.toggle('cut', !isl.linked);
+    });
+    const now = performance.now();
+    engine.pops = engine.pops.filter(p => now - p.t0 < 6500);
+    while (this.popEls.length < engine.pops.length) { const el = document.createElement('div'); el.className = 'pop-label'; container.appendChild(el); this.popEls.push(el); }
+    this.popEls.forEach((el, k) => {
+      const p = engine.pops[k];
+      if (!p) { el.style.opacity = '0'; return; }
+      const isl = engine.getIsland(p.islandId);
+      const age = (now - p.t0) / 6500;
+      if (!place(el, new THREE.Vector3(isl.x - 500, (this.hubY[isl.id] || 20) + 22 + age * 26 + k * 2, isl.y - 300).project(this.camera))) return;
+      el.style.opacity = String(age < 0.8 ? 1 : (1 - age) * 5);
+      el.style.borderColor = p.color; el.style.color = p.color;
+      el.textContent = p.text;
+    });
+
     // Facility labels appear for the selected island when the camera is close enough to read them
     const focus = this.hooks.focusIsland && this.hooks.focusIsland();
     const close = this.spherical.radius < 330;

@@ -49,7 +49,7 @@ export class VesperaUI {
 
   buildScenarioRail() {
     const rail = document.getElementById('scenario-rail');
-    SCENARIOS.forEach(sc => {
+    SCENARIOS.filter(sc => !sc.hidden).forEach(sc => {
       const card = document.createElement('button');
       card.className = 'sc-card';
       card.dataset.sc = sc.id;
@@ -176,13 +176,18 @@ export class VesperaUI {
     const stack = document.getElementById('toast-stack');
     const mod = MODULES.find(m => m.id === evt.source) || MODULES[0];
     const t = document.createElement('div');
-    t.className = 'toast';
+    const major = evt.level === 'major';
+    t.className = 'toast' + (major ? ' major' : '');
     t.style.setProperty('--toast-c', mod.color);
-    t.textContent = evt.text;
+    if (major) {
+      const ic = document.createElement('span'); ic.className = 'ti'; ic.textContent = evt.icon || '●';
+      const tx = document.createElement('span'); tx.textContent = evt.text;
+      t.append(ic, tx);
+    } else t.textContent = evt.text;
     t.onclick = () => { this.stage.flyToIsland(evt.islandId); this.selectIsland(evt.islandId); };
     stack.prepend(t);
-    while (stack.children.length > 3) stack.lastChild.remove();
-    setTimeout(() => t.remove(), 4500);
+    while (stack.children.length > 4) stack.lastChild.remove();
+    setTimeout(() => t.remove(), major ? 7000 : 4500);
 
     // Dock pulse animation
     const pulse = document.getElementById('dock-pulse');
@@ -206,15 +211,26 @@ export class VesperaUI {
     this.scStep = 0; this.scPaused = false;
     document.querySelectorAll('.sc-card').forEach(c => c.classList.toggle('running', c.dataset.sc === id));
     this.runScenarioStep();
-    this.scTimer = setInterval(() => { if (!this.scPaused) this.advanceScenario(); }, 6500);
+    // A step advances after its duration (default 6.5 s) and, if it has an until() condition,
+    // only once that condition is true (for example: the ferry has actually arrived).
+    this.scTimer = setInterval(() => {
+      if (this.scPaused || !this.activeScenario) return;
+      const st = this.activeScenario.steps[this.scStep];
+      const age = performance.now() - this.stepStart;
+      const ready = !st.until || st.until() || age > 40000;
+      if (age >= (st.dur || 6500) && ready) this.advanceScenario();
+    }, 300);
   }
 
   runScenarioStep() {
     const sc = this.activeScenario;
     if (!sc) return;
     const st = sc.steps[this.scStep];
+    this.stepStart = performance.now();
+    this.stage.follow = st.follow || null;
     st.run();
     this.openModule(st.mod);
+    if (st.ui) st.ui(this);
     if (st.cam) this.stage.flyTo(st.cam[0], st.cam[1], st.cam[2]);
     const card = document.getElementById('caption-card');
     card.classList.add('visible');
@@ -238,6 +254,7 @@ export class VesperaUI {
   endScenario() {
     clearInterval(this.scTimer);
     this.activeScenario = null;
+    this.stage.follow = null;
     document.getElementById('caption-card').classList.remove('visible');
     document.getElementById('stage').classList.remove('story');
     document.querySelectorAll('.sc-card').forEach(c => c.classList.remove('running'));
@@ -247,6 +264,7 @@ export class VesperaUI {
     const map = {
       nation:   [['#2D6A4F','Sculpted islands (8)'], ['#45D6C4','Active radio arcs'], ['#F3C25A','Solar battery columns'], ['#FF6A48','Alert / critical state']],
       tideline: [['#FF6A48','P0 Emergency alerts'], ['#7BDC8A','P1 Health records'], ['#F2EFE6','P2 Salt payments'], ['#45D6C4','P3 Messages & queues']],
+      layers:   [['#F3C25A','Dome = island running on its own hub'], ['#45D6C4','Crates on a ferry = data at sea'], ['#F3F0E8','📦 label = messages waiting'], ['#7BDC8A','✉ pop-up = messages delivered'], ['#FFD166','Gold = chosen route']],
       hubs:     [['#F3C25A','Independence dome = island on its own hub'], ['#45D6C4','Link active'], ['#F3C25A','Link degraded'], ['#FF6A48','Link disrupted'], ['#7BDC8A','Link restored'], ['#FFD166','Chosen route & message'], ['#FF9F43','Medical supply ship']],
       sunbank:  [['#F3C25A','Normal power (>35%)'], ['#F59E0B','Saver mode (18–35%)'], ['#FF6A48','Critical (<18%)'], ['#1D4ED8','Tilted solar farms']],
       aqua:     [['#6AA6FF','Reservoir (>30%)'], ['#FF6A48','Low water (<30%)'], ['#6AA6FF','Blue hull = Water tanker']],
@@ -316,6 +334,8 @@ export class VesperaUI {
             <div class="row-item"><span>P3 General Messages</span><span class="badge">Throttled First</span></div>
           </div>
         </div>
+        ${this.priorityQueuesHTML()}
+        ${this.ferryMulesHTML()}
         <div class="guide-box"><b>How Tideline works:</b> When storms sever radio arcs, bundles wait in coastal queues and hitch a ride on the next safe ferry.<div class="guide-ex">Example: If Saltmere is cut off, emergency alerts still go first the moment any link returns.</div></div>
         <div><div class="sec-title">How it connects</div>
           <button class="connect-chip" data-jump="sunbank"><strong>Listens to Sunbank</strong><span style="color:var(--mute)">Throttles radio traffic when an island enters Saver/Critical power</span></button>
@@ -455,6 +475,8 @@ export class VesperaUI {
           <button class="act-btn danger" id="btn-forge-pass">${p.forged ? 'Restore Valid' : 'Forge Licence'}</button>
         </div>
         <div class="guide-box"><b>How Harbor Pass works:</b> Every island hub caches the Ministry public key. Officials verify identity in ~2 ms with zero internet, and citizens can hide sensitive fields (selective disclosure).</div>`;
+    } else if (this.activeMod === 'layers') {
+      body = this.layersBody();
     } else if (this.activeMod === 'hubs') {
       body = this.hubsBody();
     } else if (this.activeMod === 'sentinel') {
@@ -496,6 +518,8 @@ export class VesperaUI {
     el.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => this.openModule(b.dataset.jump));
     el.querySelectorAll('[data-seal]').forEach(b => b.onclick = () => { engine.act('brine.seal', b.dataset.seal); this.renderInspector(); });
     this.bindHubControls(el);
+    el.querySelectorAll('[data-demo]').forEach(b => b.onclick = () => this.startScenario(b.dataset.demo));
+    el.querySelectorAll('[data-alert]').forEach(b => b.onclick = () => { engine.act('alert.send', b.dataset.alert); this.renderInspector(); });
     el.querySelectorAll('[data-hide]').forEach(b => b.onclick = () => { const c = engine.pass.claims[Number(b.dataset.hide)]; c.hidden = !c.hidden; this.renderInspector(); });
 
     const vBtn = document.getElementById('btn-verify-pass');
@@ -551,6 +575,56 @@ export class VesperaUI {
       engine.emit('sunbank', 'nation', `${isl.name} solar inverter ${isl.fault ? 'FAULTED' : 'REPAIRED'}`, isl.id);
       this.renderInspector();
     };
+  }
+
+  // ---------- Resilience: the seven layers against an unreliable internet ----------
+  priorityQueuesHTML() {
+    const cols = ['var(--alert)', 'var(--ok)', 'var(--salt)', 'var(--tide)'];
+    const rows = engine.islands.filter(i => i.queue >= 1);
+    return `<div class="sig-box">
+      <div class="sec-title">Store-and-forward queues <span class="sec-sub"><b style="color:var(--alert)">P0</b> <b style="color:var(--ok)">P1</b> <b style="color:var(--salt)">P2</b> <b style="color:var(--tide)">P3</b></span></div>
+      ${rows.length ? rows.map(i => `<div class="pq"><span>${i.name}</span><div class="pq-bar">${i.qp.map((v, k) => `<i style="width:${(v / 60) * 100}%;background:${cols[k]}"></i>`).join('')}</div><span class="meter-val">${Math.round(i.queue)}</span></div>
+        <div style="font-size:10.5px;color:var(--mute);margin:-2px 0 4px 76px">${engine.sendPolicy(i).text}</div>`).join('')
+        : '<div style="font-size:11.5px;color:var(--mute)">All queues empty: every island can send right now.</div>'}
+    </div>`;
+  }
+
+  ferryMulesHTML() {
+    return `<div class="sig-box">
+      <div class="sec-title">Ferries carrying data <span class="sec-sub">${engine.tideline.ferryDelivered || 0} bundles delivered by sea</span></div>
+      <div class="list-stack">${engine.ferries.map(f => {
+        const to = engine.getIsland(f.dir > 0 ? f.b : f.a).name;
+        const st = f.held ? '<span class="badge alert">HELD</span>' : f.cargo ? `<span class="badge" style="color:var(--tide);border-color:var(--tide)">📦 ${f.cargo} → ${to}</span>` : '<span class="badge">EMPTY</span>';
+        return `<div class="row-item"><span>⛴ ${f.name} <span style="color:var(--mute);font-size:10.5px">${engine.getIsland(f.a).name}–${engine.getIsland(f.b).name}</span></span>${st}</div>`;
+      }).join('')}</div>
+    </div>`;
+  }
+
+  layersBody() {
+    const indep = engine.islands.filter(i => !i.linked).length;
+    const up = engine.links.filter(l => l.up).length;
+    const waiting = Math.round(engine.islands.reduce((a, i) => a + i.queue, 0));
+    const atSea = engine.ferries.reduce((a, f) => a + f.cargo, 0);
+    const saver = engine.islands.filter(i => i.mode === 'saver').length, crit = engine.islands.filter(i => i.mode === 'critical').length;
+    const ladder = engine.sentinel.ladder.map(l => l.state === 'sent' ? '✓' : l.state === 'failed' ? '✕' : '·').join(' ');
+    const L = [
+      ['Each island works on its own', 'Every island runs its own hub, power, water, clinic and market, so local services keep running when it is cut off.', indep ? `${indep} island${indep > 1 ? 's' : ''} in independent mode` : 'All 8 hubs connected', [['layer1', 'Show me']]],
+      ['Many paths, not one', `12 radio links connect the 8 islands like a web. When one fails, the shortest route over working links is used.`, `${up}/12 links up`, [['layer2', 'Show me']]],
+      ['Store, then forward', 'With no path at all, nothing is lost: messages wait in the island hub and leave the moment a link returns.', `${waiting} bundles waiting in hub queues`, [['layer3', 'Show me']]],
+      ['Ferries carry data', 'When radio is gone, ferries load queued data at the dock and deliver it to the next island. The boats become the network.', `${atSea} bundles at sea · ${engine.tideline.ferryDelivered || 0} delivered by ferry`, [['layer4', 'Show me']]],
+      ['Most important first', 'P0 alerts, P1 health, P2 payments, P3 messages. Low power or bandwidth: alerts go first, ordinary messages wait.', `${saver} saver · ${crit} critical`, [['layer5', 'Show me']]],
+      ['Services that need no internet', 'Harbor Pass verifies IDs with a key already on the island; Brine payments are signed offline and settle later.', `${engine.brine.offlineSigned} payments signed offline`, [['offlineid', 'Offline ID'], ['doublespend', 'Offline payments']]],
+      ['Backup channels for warnings', 'App push → SMS → HF radio → rescue boat. Each step needs less infrastructure than the one before.', `Ladder ${ladder}`, [['overdue', 'Show me']]]
+    ];
+    return `
+      <div class="guide-box"><b>Vespera's internet will fail.</b> These are the seven ways VESPERA OS keeps the country working when it does. Press <b>Show me</b> on any layer for a short guided demo on the map.</div>
+      ${L.map(([t, d, live, demos], i) => `
+        <div class="layer-card">
+          <div class="lc-top"><span><span class="lc-n">LAYER ${i + 1}</span><div class="lc-t">${t}</div></span></div>
+          <div class="lc-d">${d}</div>
+          <div class="lc-live">● ${live}</div>
+          <div class="btn-row">${demos.map(([id, label]) => `<button class="act-btn hub" data-demo="${id}">▶ ${label}</button>`).join('')}</div>
+        </div>`).join('')}`;
   }
 
   // ---------- Island Hubs & Routing ----------
