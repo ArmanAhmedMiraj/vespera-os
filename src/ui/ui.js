@@ -375,6 +375,7 @@ export class VesperaUI {
         this.stage.flyToIsland(arg);
         break;
       case 'fault': engine.act('island.fault', arg); break;
+      case 'autopilot': engine.act('autopilot.toggle'); break;
       case 'battery-set': engine.act('island.battery', { id: arg, value: Number(t.dataset.v) }); break;
       case 'season':
         engine.act('season.set', arg);
@@ -417,11 +418,13 @@ export class VesperaUI {
         <div class="fig-tile ${!isl.linked?'alert':''}"><div class="fig-label">Hub mode</div><div class="fig-val" style="font-size:15px">${isl.linked ? 'CONNECTED' : 'INDEPENDENT'}</div></div>
         <div class="fig-tile"><div class="fig-label">Queued bundles</div><div class="fig-val">${Math.round(isl.queue)}</div></div>
       </div>
+      ${this.autopilotBox(isl)}
       <div class="sig-box">
         <div class="sec-title">Active System Effects</div>
         <div class="list-stack">
           <div class="row-item"><span>Local Time (UTC${isl.zone>=0?'+'+isl.zone:isl.zone})</span><span class="badge">${engine.formatClock(isl.zone)}</span></div>
           <div class="row-item"><span>Solar Generation</span><span class="badge">${isl.gen} MW</span></div>
+          <div class="row-item"><span>Backup generator</span><span class="badge ${isl.genset ? 'warn' : ''}">${isl.genset ? `RUNNING · fuel ${Math.round(isl.fuel)}%` : `STANDBY · fuel ${Math.round(isl.fuel)}%`}</span></div>
           <div class="row-item"><span>Desalination Plant</span><span class="badge ${isl.desalOn?'ok':'alert'}">${isl.desalOn?'RUNNING':'PAUSED'}</span></div>
           <div class="row-item"><span>Humidity</span><span class="badge">${Math.round(isl.humidity)}%</span></div>
         </div>
@@ -439,6 +442,38 @@ export class VesperaUI {
       engine.emit('sunbank', 'nation', `${isl.name} solar inverter ${isl.fault ? 'FAULTED' : 'REPAIRED'}`, isl.id);
       this.renderInspector();
     };
+  }
+
+  // ---------- Autopilot: what the OS is doing about problems ----------
+  responsesHTML(list) {
+    const lbl = { active: 'IN PROGRESS', waiting: 'WAITING', done: 'RESOLVED' };
+    return `<div class="resp-list">${list.map(r => {
+      const f = r.status !== 'done' && engine.missionFor(r.key);
+      const m = f && f.mission;
+      const next = m && engine.getIsland(f.dir > 0 ? f.b : f.a);
+      const isl = engine.getIsland(r.island);
+      return `<div class="resp ${r.status}">
+        <div class="resp-h"><span class="resp-ic">${r.icon}</span><span class="resp-p">${r.problem}</span><span class="rs-badge ${r.status}">${lbl[r.status]}</span></div>
+        <ol class="resp-steps">${r.steps.map(t => `<li>${t}</li>`).join('')}</ol>
+        ${m ? `<div class="resp-ferry">⛴ Ferry <b>${f.name}</b> ${m.loaded ? 'carrying the load' : 'on its way to load'} · next harbour <b>${next.name}</b> · route ${engine.names(m.path)}</div>` : ''}
+        <div class="resp-foot"><span>${isl.name} · ${r.at}</span><button class="link-btn" data-fly="${isl.id}">Show on map</button></div>
+      </div>`; }).join('')}</div>`;
+  }
+
+  autopilotBox(isl) {
+    const mine = engine.responses.filter(r => r.island === isl.id);
+    const open = mine.filter(r => r.status !== 'done');
+    const done = mine.filter(r => r.status === 'done').slice(0, 2);
+    const issues = [isl.mode === 'critical' && 'battery critical', isl.water < 30 && 'water low', !isl.linked && 'cut off from the radio network'].filter(Boolean);
+    let body;
+    if (!engine.autopilotOn) body = `<p class="psec-text">Autopilot is <b>off</b>: problems are reported but nothing is fixed automatically.${issues.length ? ` ${isl.name} has: ${issues.join(', ')}.` : ''}</p>`;
+    else if (!open.length && !done.length) body = `<p class="psec-text">Nothing needs fixing on ${isl.name} right now. The OS checks every island every second and acts the moment a battery, water tank or radio link fails.</p>`;
+    else body = this.responsesHTML([...open, ...done]);
+    return `<div class="sig-box ap-box">
+      <div class="sec-title">🤖 What VESPERA OS is doing <span class="ap-state ${engine.autopilotOn ? 'on' : ''}">${engine.autopilotOn ? 'Autopilot on' : 'Autopilot off'}</span>
+        <button class="link-btn" data-act="autopilot">${engine.autopilotOn ? 'Turn off' : 'Turn on'}</button></div>
+      ${body}
+    </div>`;
   }
 
   // ---------- Resilience: the seven layers against an unreliable internet ----------

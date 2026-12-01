@@ -29,6 +29,11 @@ Vespera is a new island nation with no legacy infrastructure. Its brief gives it
 - **Seven guided scenarios:** Island independence, Monsoon landfall, Blackout on Velo, Boat overdue, Medical evacuation, Double-spend attempt, Offline ID check.
 - **System map:** the live event bus between modules, with event counts.
 - **Two themes:** Dark (Abyssal) and Light (Alabaster), one toggle in the top bar.
+- **Autopilot (the OS acts on its own):** every second the OS checks each island and responds without an operator:
+  - Battery critical: sheds non-essential loads, starts the hub's backup generator, and sends the nearest free ferry to collect a battery bank from the healthiest island and deliver it.
+  - Water low: sends a ferry to fill water tanks at the island with the most water and deliver them.
+  - Cut off from the radio network: emergency (P0) alerts go out at once by HF radio broadcast, and ferries are sent trip after trip to collect waiting messages and deliver them at the first connected harbour.
+  - Every response is listed with its steps and status (in progress, waiting, resolved) on the Overview and on each island; mission ferries change colour and are labelled on the 3D map. Ferries re-route if a sea lane closes, then return to their home route. The autopilot can be switched off to compare.
 - **Map dock:** the 3D map stays in one fixed place, either on the right side or across the top of the workspace, so it never covers the open system. It can also fill the workspace (Large), go full screen, or be hidden. The chosen position is remembered.
 - **Organised map panel:** a toolbar above the map groups the controls into Layers, View and Tools; a strip below the map holds the guided demos with arrow buttons. Only small overlays sit on the map itself: notifications, the scenario caption, the legend and the camera controls.
 - **Independent map camera:** mouse wheel, trackpad pinch and touch pinch zoom only the map, never the page. Drag to rotate, right-drag or Shift-drag to pan, two fingers to pan on touch, and use the on-map buttons for zoom, rotate, tilt and reset. The camera keeps the whole archipelago framed whatever shape the map panel has.

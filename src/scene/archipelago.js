@@ -754,7 +754,8 @@ export class Archipelago3D {
         const tan = lObj.curve.getTangent(fObj.f.pos);
         fObj.ship.position.copy(pt);
         fObj.ship.rotation.y = Math.atan2(tan.x, tan.z) + (fObj.f.dir < 0 ? Math.PI : 0);
-        fObj.hull.material.color.setHex(fObj.f.held ? 0xFF6A48 : (fObj.f.water ? 0x6AA6FF : 0xF2EFE6));
+        const mk = fObj.f.mission && fObj.f.mission.kind;
+        fObj.hull.material.color.setHex(fObj.f.held ? 0xFF6A48 : mk === 'power' ? 0xFFD166 : (fObj.f.water || mk === 'water') ? 0x6AA6FF : mk === 'data' ? 0x45D6C4 : 0xF2EFE6);
         fObj.wake.visible = !fObj.f.held;
         const nC = Math.min(6, Math.ceil(fObj.f.cargo / 2));
         fObj.crates.forEach((c, k) => { c.visible = k < nC; c.material.color.setHex(Math.sin(t * 6 + k) > 0 ? 0x45D6C4 : 0x9FF5EA); });
@@ -915,10 +916,18 @@ export class Archipelago3D {
     }
     this.ferryMeshes.forEach(fo => {
       const el = this.extraLabels['f-' + fo.f.name];
-      if (fo.f.cargo <= 0 || !this.layers.sea) { el.style.opacity = '0'; return; }
+      const m = fo.f.mission && fo.f.mission.kind !== 'return' ? fo.f.mission : null;
+      if ((fo.f.cargo <= 0 && !m) || !this.layers.sea) { el.style.opacity = '0'; return; }
       if (!place(el, fo.ship.position.clone().add(new THREE.Vector3(0, 10, 0)).project(this.camera))) return;
       el.style.opacity = '1';
+      el.classList.toggle('mission', !!m);
       const from = fo.f.cargoFrom ? engine.getIsland(fo.f.cargoFrom).name : '';
+      if (m) {
+        const to = engine.getIsland(m.to).name;
+        const what = m.kind === 'power' ? (m.loaded ? '🔋 battery bank' : '🔋 collecting battery bank') : m.kind === 'water' ? (m.loaded ? '💧 water' : '💧 collecting water') : '📦 collecting messages';
+        el.textContent = `🤖 ${fo.f.name} · ${what} → ${to}`;
+        return;
+      }
       el.textContent = `⛴ ${fo.f.name} · 📦 ${fo.f.cargo} data bundles${from ? ' from ' + from : ''}`;
     });
     engine.islands.forEach(isl => {

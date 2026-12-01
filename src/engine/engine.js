@@ -156,7 +156,7 @@ export class VesperaEngine {
     };
     this.facilities = buildFacilities(this.islands);
     // Store-and-forward queues: waiting bundles per island by priority [P0 alerts, P1 health, P2 payments, P3 messages]
-    this.islands.forEach(i => { i.qp = [0, 0, 0, 0]; i.qAcc = 0; i.drainAcc = 0; });
+    this.islands.forEach(i => { i.qp = [0, 0, 0, 0]; i.qAcc = 0; i.drainAcc = 0; i.genset = false; i.fuel = 100; });
     this.pops = [];
     this.hist = [];          // 24-hour energy history: { h, gen, dem, bat } sampled through the day
     this.brine.pending = []; // offline-signed payments waiting to reach the Calder ledger
@@ -168,6 +168,13 @@ export class VesperaEngine {
     this.trace = null;       // the message or supply run currently being routed
     this.traceVersion = 0;   // bumps whenever the planned route changes (the 3D overlay redraws)
     this.tracesDelivered = 0;
+    // Autopilot: the OS detects problems and acts on its own (ships batteries and water,
+    // sends ferries to collect stranded messages, broadcasts alerts by HF radio).
+    this.autopilotOn = true;
+    this.responses = [];
+    this.respSeq = 0;
+    this.apAcc = 0;
+    this.ferries.forEach(f => { f.home = f.laneId; f.mission = null; });
     this.initCrypto();
     this.emit('core', 'nation', 'VESPERA OS initialized — 8 islands online across 3 time zones', 'calder');
   }
@@ -312,6 +319,7 @@ export class VesperaEngine {
   }
 
   names(path) { return path.map(id => this.getIsland(id).name).join(' → '); }
+  routeText(path) { return path.length > 1 ? this.names(path) : `straight to ${this.getIsland(path[0]).name}`; }
 
   // Starts a message (over radio links, hub to hub) or a medical supply run (over sea lanes).
   sendTrace(kind, fromId, toId) {
@@ -516,6 +524,9 @@ export class VesperaEngine {
       for (let i = 0; i < payload.n; i++) this.addBundle(isl);
     } else if (type === 'trace.send') {
       this.sendTrace(payload.kind, payload.from, payload.to);
+    } else if (type === 'autopilot.toggle') {
+      this.autopilotOn = !this.autopilotOn;
+      this.emit('core', 'nation', `Autopilot ${this.autopilotOn ? 'ON: the OS will respond to problems on its own' : 'OFF: problems are only reported'}`, 'calder', { level: 'major', icon: this.autopilotOn ? '🤖' : '⏸' });
     } else if (type === 'sentinel.floatplan') {
       const b = this.boats[0];
       b.lost = false; b.saved = false; b.rescueActive = false; b.x = 245; b.y = 505;
@@ -574,20 +585,221 @@ export class VesperaEngine {
       this.emit('aqua', 'nation', `Ferry ${f.name} delivered a water tanker to ${isl.name} — reservoir +38%`, isl.id, { level: 'major', icon: '💧' });
       this.addPop(isl.id, '💧 Water tanker delivered', '#6AA6FF');
     }
-    if (f.cargo > 0) {
+    if (f.cargo > 0 && isl.linked) {
       this.tideline.delivered += f.cargo;
       this.tideline.ferryDelivered = (this.tideline.ferryDelivered || 0) + f.cargo;
       this.emit('tideline', 'nation', `Ferry ${f.name} delivered ${f.cargo} data bundles at ${isl.name} — the messages reach people`, isl.id, { level: 'major', icon: '✉' });
       this.addPop(isl.id, `✉ ${f.cargo} messages delivered by ferry ${f.name}`, '#7BDC8A');
       this.addTimeline('up', `Ferry ${f.name} delivered ${f.cargo} bundles at ${isl.name}`);
+      const dr = f.cargoFrom && this.responses.find(x => x.key === 'data-' + f.cargoFrom);
+      if (dr) this.respStep(dr, `Ferry ${f.name} delivered ${f.cargo} messages at ${isl.name}: they are on the network and reach people now`);
       f.cargo = 0; f.cargoFrom = null;
     }
-    if (!isl.linked && isl.queue >= 1) {
-      const load = this.takeBundles(isl, 10, 3);
+    if (!isl.linked && isl.queue >= 1 && f.cargo < 40) {
+      const load = this.takeBundles(isl, f.mission && f.mission.kind === 'data' ? 40 - f.cargo : Math.min(10, 40 - f.cargo), 3);
       f.cargo += load; f.cargoFrom = isl.id;
       this.emit('tideline', 'nation', `Radio is down on ${isl.name}: ferry ${f.name} loaded ${load} data bundles and carries them by sea`, isl.id, { level: 'major', icon: '⛴' });
       this.addPop(isl.id, `⛴ ${load} bundles loaded on ${f.name}`, '#45D6C4');
       this.addTimeline('route', `Ferry ${f.name} loaded ${load} bundles at ${isl.name}`);
+    }
+    if (f.mission) this.missionDock(f, isl);
+  }
+
+  // ---------- Autopilot ----------
+  // A response is one problem the OS is handling: what it saw, each step it took, and its status.
+  respond(key, isl, icon, problem) {
+    let r = this.responses.find(x => x.key === key && x.status !== 'done');
+    if (!r) {
+      r = { id: ++this.respSeq, key, island: isl.id, icon, problem, status: 'active', at: this.formatClock(isl.zone), steps: [] };
+      this.responses.unshift(r);
+      if (this.responses.length > 40) this.responses.pop();
+    }
+    r.problem = problem;
+    return r;
+  }
+  respStep(r, text) { if (!r.steps.includes(text)) r.steps.push(text); if (r.steps.length > 7) r.steps.shift(); }
+  finishResponse(key, text) {
+    const r = this.responses.find(x => x.key === key && x.status !== 'done');
+    if (r) { r.status = 'done'; this.respStep(r, text); r.doneAt = this.formatClock(0); }
+  }
+  missionFor(key) { return this.ferries.find(f => f.mission && f.mission.key === key); }
+  seaPath(from, to) { return from === to ? { path: [from], length: 0 } : this.shortestPath(this.lanes, from, to, l => l.risk !== 'closed'); }
+
+  // Plans a sea route [start, ..., (via), ..., target] for a ferry from the harbour it is heading to.
+  planRoute(start, stops) {
+    let path = [start], len = 0, cur = start;
+    for (const s of stops) {
+      const p = this.seaPath(cur, s);
+      if (!p) return null;
+      path = path.concat(p.path.slice(1)); len += p.length; cur = s;
+    }
+    return { path, len };
+  }
+
+  // Picks the free ferry that can finish the job soonest and gives it the mission.
+  dispatchFerry(kind, targetId, key, viaId = null) {
+    let best = null;
+    for (const f of this.ferries) {
+      if (f.mission && f.mission.kind !== 'return') continue;
+      if (f.water || f.held) continue;
+      const start = f.dir > 0 ? f.b : f.a;
+      const plan = this.planRoute(start, viaId ? [viaId, targetId] : [targetId]);
+      if (!plan) continue;
+      const ln = this.lanes.find(l => l.id === f.laneId);
+      const toStart = ln ? Math.hypot(this.getIsland(ln.a).x - this.getIsland(ln.b).x, this.getIsland(ln.a).y - this.getIsland(ln.b).y) * (f.dir > 0 ? 1 - f.pos : f.pos) : 0;
+      const total = plan.len + toStart;
+      if (!best || total < best.total) best = { f, plan, total };
+    }
+    if (!best) return null;
+    const f = best.f;
+    f.mission = { kind, to: targetId, via: viaId, path: best.plan.path, idx: 0, key, loaded: !viaId };
+    return f;
+  }
+
+  // Moves a ferry onto the lane between two islands, sitting in harbour at `fromId`.
+  putOnLane(f, fromId, toId) {
+    const ln = this.edgeBetween(this.lanes, fromId, toId);
+    if (!ln) return false;
+    f.laneId = ln.id; f.a = ln.a; f.b = ln.b;
+    if (ln.a === fromId) { f.pos = 0; f.dir = 1; } else { f.pos = 1; f.dir = -1; }
+    return true;
+  }
+
+  missionDock(f, isl) {
+    const m = f.mission;
+    const what = { power: 'battery bank', water: 'water tanks', data: 'message pickup' }[m.kind];
+    if (m.kind !== 'return') {
+      if (!m.loaded && isl.id === m.via) {
+        m.loaded = true;
+        if (m.kind === 'power') { isl.battery = Math.max(20, isl.battery - 12); this.addPop(isl.id, `🔋 Battery bank loaded on ${f.name}`, '#FFD166'); }
+        if (m.kind === 'water') { isl.water = Math.max(20, isl.water - 10); this.addPop(isl.id, `💧 Water tanks filled on ${f.name}`, '#6AA6FF'); }
+        const r = this.responses.find(x => x.key === m.key && x.status !== 'done');
+        if (r) this.respStep(r, `Ferry ${f.name} loaded the ${what} at ${isl.name} and is sailing on`);
+      }
+      if (isl.id === m.to && m.loaded) {
+        const tgt = isl;
+        if (m.kind === 'power') {
+          tgt.battery = Math.min(100, tgt.battery + 35); tgt.fuel = 100;
+          this.emit('sunbank', 'nation', `Autopilot: ferry ${f.name} delivered a battery bank and generator fuel to ${tgt.name}, battery +35%`, tgt.id, { level: 'major', icon: '🔋' });
+          this.addPop(tgt.id, `🔋 +35% battery delivered by ${f.name}`, '#FFD166');
+          this.finishResponse(m.key, `Battery bank delivered by ferry ${f.name}: ${tgt.name} is back to ${Math.round(tgt.battery)}%`);
+        } else if (m.kind === 'water') {
+          tgt.water = Math.min(95, tgt.water + 38);
+          this.emit('aqua', 'nation', `Autopilot: ferry ${f.name} delivered water to ${tgt.name}, reservoir +38%`, tgt.id, { level: 'major', icon: '💧' });
+          this.addPop(tgt.id, `💧 +38% water delivered by ${f.name}`, '#6AA6FF');
+          this.finishResponse(m.key, `Water delivered by ferry ${f.name}: reservoir at ${Math.round(tgt.water)}%`);
+        } else if (m.kind === 'data') {
+          const r = this.responses.find(x => x.key === m.key && x.status !== 'done');
+          if (r) this.respStep(r, `Trip ${r.trips || 1}: ferry ${f.name} collected ${f.cargo} messages; it delivers them at the first connected harbour`);
+        }
+        // Job done: head back to the home route
+        const home = this.lanes.find(l => l.id === f.home);
+        const pa = this.seaPath(isl.id, home.a), pb = this.seaPath(isl.id, home.b);
+        const back = !pa ? pb : !pb ? pa : (pa.length <= pb.length ? pa : pb);
+        f.mission = back ? { kind: 'return', path: back.path, idx: 0, key: null, homeEnd: back.path[back.path.length - 1] } : null;
+        if (back && back.path.length === 1) { this.putOnLane(f, isl.id, isl.id === home.a ? home.b : home.a); f.mission = null; return; }
+        if (!back) return;
+      }
+    } else if (isl.id === m.homeEnd) {
+      const home = this.lanes.find(l => l.id === f.home);
+      this.putOnLane(f, isl.id, isl.id === home.a ? home.b : home.a);
+      f.mission = null;
+      return;
+    }
+    // Continue to the next harbour on the planned route; re-plan if the route closed.
+    const mm = f.mission;
+    let i = mm.path.indexOf(isl.id, mm.idx);
+    if (i < 0) i = mm.path.indexOf(isl.id);
+    let next = mm.path[i + 1];
+    const lane = next && this.edgeBetween(this.lanes, isl.id, next);
+    if (!next || !lane || lane.risk === 'closed') {
+      const stops = mm.kind === 'return' ? [mm.homeEnd] : (!mm.loaded ? [mm.via, mm.to] : [mm.to]);
+      const plan = this.planRoute(isl.id, stops);
+      if (!plan || plan.path.length < 2) return; // nothing open: wait in harbour, try again next arrival
+      mm.path = plan.path; i = 0; next = plan.path[1];
+      const r = mm.key && this.responses.find(x => x.key === mm.key && x.status !== 'done');
+      if (r) this.respStep(r, `Sea lane closed: ferry ${f.name} re-routed ${this.names(plan.path)}`);
+    }
+    mm.idx = i + 1;
+    this.putOnLane(f, isl.id, next);
+  }
+
+  waitReason(isl) {
+    const open = this.lanes.some(l => (l.a === isl.id || l.b === isl.id) && l.risk !== 'closed');
+    return open ? 'All ferries are busy; the next free ferry will be sent automatically'
+      : `Every sea lane into ${isl.name} is closed by the storm; a ferry leaves the moment one reopens`;
+  }
+
+  autopilot() {
+    for (const isl of this.islands) {
+      // 1. Critical power: shed loads at once, then ship a battery bank from the healthiest island
+      const pk = 'power-' + isl.id;
+      if (isl.mode === 'critical' && !this.missionFor(pk)) {
+        const r = this.respond(pk, isl, '🔋', `${isl.name} battery critical (${Math.round(isl.battery)}%)`);
+        this.respStep(r, 'Shed non-essential loads: desalination and dehumidifiers paused; hospital, clinic, radio hub and lights stay on');
+        if (!isl.genset && isl.fuel > 5) {
+          isl.genset = true;
+          this.respStep(r, `Backup generator started at the ${isl.name} hub: +2.4 MW straight away (fuel ${Math.round(isl.fuel)}%)`);
+          this.emit('sunbank', 'nation', `Autopilot: ${isl.name} battery critical, so the backup generator started (+2.4 MW)`, isl.id, { level: 'major', icon: '🤖' });
+          this.addPop(isl.id, '⚙ Backup generator started', '#FFD166');
+        }
+        const donors = this.islands.filter(d => d.id !== isl.id && d.mode === 'normal' && d.battery >= 45 && d.battery - isl.battery >= 25)
+          .map(d => ({ d, p: this.seaPath(d.id, isl.id) })).filter(x => x.p).sort((a, b) => a.p.length - b.p.length);
+        const f = donors.length ? this.dispatchFerry('power', isl.id, pk, donors[0].d.id) : null;
+        if (f) {
+          r.status = 'active';
+          this.respStep(r, `Ferry ${f.name} dispatched: collect a battery bank at ${donors[0].d.name}, then sail ${this.routeText(f.mission.path)}`);
+          this.emit('sunbank', 'nation', `Autopilot: ${isl.name} at ${Math.round(isl.battery)}%: ferry ${f.name} sent with a battery bank from ${donors[0].d.name}`, isl.id, { level: 'major', icon: '🤖' });
+          this.addPop(isl.id, `🤖 Battery bank on the way (${f.name})`, '#FFD166');
+        } else if (donors.length) { this.respStep(r, this.waitReason(isl)); r.status = isl.genset ? 'active' : 'waiting'; }
+        else { this.respStep(r, 'No other island has spare charge to ship right now, so the generator carries the essential loads until the battery recovers'); r.status = isl.genset ? 'active' : 'waiting'; }
+      } else if (isl.mode === 'normal' && !isl.genset && !this.missionFor(pk)) this.finishResponse(pk, `${isl.name} power recovered (${Math.round(isl.battery)}%)`);
+
+      // 2. Low water: send a water tanker from the island with the most water
+      const wk = 'water-' + isl.id;
+      if (isl.water < 30 && !this.missionFor(wk) && !this.ferries.some(f => f.water && f.waterTo === isl.id)) {
+        const r = this.respond(wk, isl, '💧', `${isl.name} water low (${Math.round(isl.water)}%)`);
+        const donors = this.islands.filter(d => d.id !== isl.id && d.water >= 55)
+          .map(d => ({ d, p: this.seaPath(d.id, isl.id) })).filter(x => x.p).sort((a, b) => a.p.length - b.p.length);
+        const f = donors.length ? this.dispatchFerry('water', isl.id, wk, donors[0].d.id) : null;
+        if (f) {
+          r.status = 'active';
+          this.respStep(r, `Ferry ${f.name} dispatched: fill water tanks at ${donors[0].d.name}, then sail ${this.routeText(f.mission.path)}`);
+          this.emit('aqua', 'nation', `Autopilot: ${isl.name} water at ${Math.round(isl.water)}%: ferry ${f.name} sent with water from ${donors[0].d.name}`, isl.id, { level: 'major', icon: '🤖' });
+        } else { r.status = 'waiting'; this.respStep(r, this.waitReason(isl)); }
+      } else if (isl.water >= 30 && !this.missionFor(wk)) this.finishResponse(wk, `${isl.name} water back above the danger line`);
+
+      // 3. Cut off: emergency alerts go out at once by HF radio (needs only the hub battery)
+      const hk = 'hf-' + isl.id;
+      if (!isl.linked && isl.qp[0] > 0) {
+        const n = isl.qp[0];
+        isl.qp[0] = 0; this.syncQueue(isl);
+        this.tideline.delivered += n;
+        const r = this.respond(hk, isl, '📻', `${isl.name} cut off: emergency alerts cannot use the radio network`);
+        const first = !r.hf;
+        r.hf = (r.hf || 0) + n;
+        r.steps = [`HF radio broadcast has sent ${r.hf} P0 emergency alert${r.hf > 1 ? 's' : ''} directly, without the network; it keeps doing so while ${isl.name} is cut off`];
+        if (first) this.emit('sentinel', 'nation', `Autopilot: ${isl.name} is cut off, so emergency alerts now go out by HF radio broadcast`, isl.id, { level: 'major', icon: '📻' });
+        this.addPop(isl.id, `📻 HF broadcast: ${n} alert${n > 1 ? 's' : ''} sent`, '#FF6A48');
+      } else if (isl.linked) this.finishResponse(hk, 'Radio network back: alerts use normal links again');
+
+      // 4. Cut off with messages piling up: keep sending ferries to collect them until the radio is back
+      const dk = 'data-' + isl.id;
+      if (!isl.linked && (isl.queue >= 8 || this.responses.some(x => x.key === dk && x.status !== 'done'))) {
+        const r = this.respond(dk, isl, '⛴', `${isl.name} cut off from the radio network: messages carried by ferry`);
+        if (!this.missionFor(dk) && isl.queue >= 8) {
+          const f = this.dispatchFerry('data', isl.id, dk);
+          if (f) {
+            r.status = 'active'; r.trips = (r.trips || 0) + 1;
+            this.respStep(r, `Trip ${r.trips}: ferry ${f.name} sent for ${Math.round(isl.queue)} waiting messages, route ${this.routeText(f.mission.path)}`);
+            if (r.trips === 1) this.emit('tideline', 'nation', `Autopilot: ferry ${f.name} sent to collect ${Math.round(isl.queue)} stranded messages from ${isl.name}`, isl.id, { level: 'major', icon: '🤖' });
+            this.addPop(isl.id, `🤖 Ferry ${f.name} coming for the messages`, '#45D6C4');
+          } else { r.status = 'waiting'; this.respStep(r, this.waitReason(isl)); }
+        }
+      } else if (isl.linked && !this.missionFor(dk)) {
+        const r = this.responses.find(x => x.key === dk && x.status !== 'done');
+        if (r) this.finishResponse(dk, `Radio link back: the remaining queue is sending over radio, alerts first`);
+      }
     }
   }
 
@@ -647,7 +859,18 @@ export class VesperaEngine {
       }
       isl.gen = isl.fault ? 0 : +(sunElev * (isl.isCapital ? 12.5 : 5.6) * cloud).toFixed(1);
       const extraLoad = isl.dehumsOn ? 0.7 : 0;
-      const netPower = isl.gen - (isl.demand + extraLoad);
+      // Load shedding: saver mode drops street lights, critical keeps only essential services
+      const shed = isl.mode === 'critical' ? 0.5 : isl.mode === 'saver' ? 0.8 : 1;
+      // Backup diesel generator at the hub (started by the autopilot when the battery is critical)
+      if (isl.genset) {
+        isl.fuel = Math.max(0, isl.fuel - sDt * 0.5);
+        if (isl.fuel <= 0 || isl.battery >= 45) {
+          isl.genset = false;
+          this.finishResponse('power-' + isl.id, isl.fuel <= 0 ? `Generator out of fuel at ${isl.name}` : `${isl.name} battery back to ${Math.round(isl.battery)}%: backup generator stopped to save fuel`);
+        }
+      }
+      const genset = isl.genset ? 2.4 : 0;
+      const netPower = isl.gen + genset - (isl.demand * shed + extraLoad);
       isl.battery = Math.max(5, Math.min(100, isl.battery + netPower * sDt * 0.18));
 
       const prevMode = isl.mode;
@@ -723,11 +946,12 @@ export class VesperaEngine {
       const ln = this.lanes.find(l => l.id === f.laneId);
       f.held = ln && ln.risk === 'closed';
       if (!f.held) {
-        f.pos += f.dir * sDt * 0.032;
-        if (f.pos >= 1 || f.pos <= 0) this.ferryDock(f, f.pos >= 1 ? f.b : f.a);
-        if (f.pos >= 1) {
-          f.pos = 1; f.dir = -1;
-        } else if (f.pos <= 0) { f.pos = 0; f.dir = 1; }
+        f.pos += f.dir * sDt * (f.mission ? 0.05 : 0.032); // ferries on a mission make a priority run
+        if (f.pos >= 1 || f.pos <= 0) {
+          const at = f.pos >= 1 ? f.b : f.a;
+          if (f.pos >= 1) { f.pos = 1; f.dir = -1; } else { f.pos = 0; f.dir = 1; }
+          this.ferryDock(f, at); // may move the ferry onto another lane
+        }
       }
     }
 
@@ -779,6 +1003,9 @@ export class VesperaEngine {
     }
 
     this.stepTrace(dt);
+
+    this.apAcc += sDt;
+    if (this.autopilotOn && this.apAcc >= 1) { this.apAcc = 0; this.autopilot(); }
 
     this.settlePayments();
     if (this.tickCount % 20 === 0) {

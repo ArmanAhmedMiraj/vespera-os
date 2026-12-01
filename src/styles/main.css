@@ -996,3 +996,32 @@ html, body { overscroll-behavior: none; }
   .mw-demos .sc-card { flex-basis: 180px; }
   .rail-arrow { display: none; }
 }
+
+/* =========================================================================
+   AUTOPILOT: problems the OS is handling on its own
+   ========================================================================= */
+.ferry-label.mission { color: #FFD166; border-color: #FFD166; font-weight: 700; }
+.ap-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 12px; }
+.ap-sum { color: var(--mute); font-size: 13px; }
+.ap-head .act-btn { margin-left: auto; }
+.ap-state { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; color: var(--mute); border: 1px solid var(--edge); }
+.ap-state.on { color: var(--ok); border-color: var(--ok); }
+.ap-box .sec-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ap-box .sec-title .link-btn { margin-left: auto; }
+.link-btn { font-size: 12px; font-weight: 600; color: var(--accent); padding: 4px 8px; border-radius: 7px; }
+.link-btn:hover { background: var(--panel-2); }
+.resp-list { display: flex; flex-direction: column; gap: 10px; }
+.resp { border: 1px solid var(--edge); border-left: 4px solid var(--tide); border-radius: 12px; padding: 12px 14px; background: var(--panel-2); }
+.resp.waiting { border-left-color: var(--sun); }
+.resp.done { border-left-color: var(--ok); opacity: .82; }
+.resp-h { display: flex; align-items: center; gap: 10px; }
+.resp-ic { font-size: 18px; }
+.resp-p { font-weight: 700; font-size: 14px; color: var(--ink); flex: 1; min-width: 0; }
+.rs-badge { font: 700 10.5px 'JetBrains Mono', monospace; letter-spacing: .04em; padding: 3px 8px; border-radius: 6px; border: 1px solid currentColor; white-space: nowrap; }
+.rs-badge.active { color: var(--tide); }
+.rs-badge.waiting { color: var(--sun); }
+.rs-badge.done { color: var(--ok); }
+.resp-steps { margin: 10px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--mute); line-height: 1.45; }
+.resp-steps li:last-child { color: var(--ink); }
+.resp-ferry { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--surface-sub); font-size: 12.5px; color: var(--ink); }
+.resp-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 11.5px; color: var(--mute); }

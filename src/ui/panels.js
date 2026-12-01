@@ -40,6 +40,20 @@ export const INTRO = {
 };
 
 // ---------------------------------------------------------------- Overview
+// The autopilot: every problem the OS is handling on its own, newest first
+function autopilotSection(ui) {
+  const open = engine.responses.filter(r => r.status !== 'done');
+  const done = engine.responses.filter(r => r.status === 'done').slice(0, Math.max(0, 4 - open.length));
+  const head = `<div class="ap-head"><span class="ap-state ${engine.autopilotOn ? 'on' : ''}">${engine.autopilotOn ? '🤖 Autopilot on' : '⏸ Autopilot off'}</span>
+    <span class="ap-sum">${open.length} problem${open.length === 1 ? '' : 's'} being handled · ${engine.responses.filter(r => r.status === 'done').length} resolved</span>
+    <button class="act-btn" data-act="autopilot">${engine.autopilotOn ? 'Turn autopilot off' : 'Turn autopilot on'}</button></div>`;
+  const body = !engine.autopilotOn ? '<p class="psec-text">Autopilot is off: problems are reported but nothing is fixed automatically. Turn it on to let the OS act.</p>'
+    : (open.length || done.length) ? ui.responsesHTML([...open, ...done])
+    : '<p class="psec-text">All islands are within safe limits. When a battery goes critical, water runs low or an island is cut off, the OS acts here on its own: it sheds loads, ships battery banks and water by ferry, sends ferries to collect stranded messages, and broadcasts emergency alerts by HF radio.</p>';
+  return section('What the OS is doing on its own', 'live', head + body,
+    'No operator needed: every second the OS checks each island and takes action. Try it: open Energy → Try it and drag an island\'s battery below 18%, or cut an island off in Islands.');
+}
+
 function nation(ui, sub) {
   const linked = engine.islands.filter(i => i.linked).length;
   if (sub === 'status') return figs([
@@ -47,7 +61,7 @@ function nation(ui, sub) {
     ['Average battery', Math.round(avg(i => i.battery)), '%'],
     ['Water in reserve', Math.round(avg(i => i.water)), '%'],
     ['Money backed by salt', engine.brine.backing, '%']
-  ]) + section('National health map', 'live', mapSVG({
+  ]) + autopilotSection(ui) + section('National health map', 'live', mapSVG({
     links: true, ferries: true, click: 'fly',
     fill: i => i.mode === 'critical' ? '#7f2a1c' : !i.linked ? '#6b5418' : '#2D6A4F',
     ring: i => ({ pct: i.battery, color: modeCol(i.mode) }),
