@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="obsidian">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="VESPERA OS: the national digital backbone of the Republic of Vespera, shown as a live 3D digital twin." />
+  <title>VESPERA OS — National Operating System</title>
+  <link rel="icon" href="data:," />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+<div class="shell">
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="9" stroke-opacity="0.45" />
+          <polygon points="12,5 16,12 12,19 8,12" fill="currentColor" fill-opacity="0.25" />
+        </svg>
+      </div>
+      <div>
+        <span class="brand-title">VESPERA OS</span>
+        <span class="brand-sub">Republic of Vespera • 3D Digital Twin</span>
+      </div>
+    </div>
+
+    <div class="zone-clocks" aria-label="Three Time Zones">
+      <div class="z-clock"><span class="z-label">West -1</span><span class="z-time" id="clk-w">10:00</span><span id="ico-w">☀</span></div>
+      <div class="z-clock"><span class="z-label">Capital 0</span><span class="z-time" id="clk-c">11:00</span><span id="ico-c">☀</span></div>
+      <div class="z-clock"><span class="z-label">East +1</span><span class="z-time" id="clk-e">12:00</span><span id="ico-e">☀</span></div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="seg-control" aria-label="Theme Switcher">
+        <button class="seg-btn theme-btn active" data-theme-btn="obsidian">Obsidian</button>
+        <button class="seg-btn theme-btn" data-theme-btn="alabaster">Alabaster</button>
+        <button class="seg-btn theme-btn" data-theme-btn="admiralty">Admiralty</button>
+        <button class="seg-btn theme-btn" data-theme-btn="abyssal">Abyssal</button>
+      </div>
+      <div class="seg-control" aria-label="Season">
+        <button class="seg-btn active" data-season="dry">Dry</button>
+        <button class="seg-btn monsoon" data-season="monsoon">Monsoon</button>
+      </div>
+      <div class="seg-control" aria-label="Simulation Speed">
+        <button class="seg-btn" data-speed="0" title="Pause (Space)">❚❚</button>
+        <button class="seg-btn active" data-speed="1">1×</button>
+        <button class="seg-btn" data-speed="4">4×</button>
+        <button class="seg-btn" data-speed="12">12×</button>
+      </div>
+      <button class="top-pill" id="btn-sysmap">System map</button>
+      <button class="top-pill" id="btn-explain">Explain</button>
+      <div class="status-pill" id="national-status"><span class="dot"></span><span id="national-status-text">Nominal</span></div>
+    </div>
+  </header>
+
+  <!-- LEFT MODULE DOCK -->
+  <nav class="dock" id="dock" aria-label="OS Modules">
+    <div class="dock-pulse" id="dock-pulse"></div>
+  </nav>
+
+  <!-- CENTER 3D STAGE -->
+  <main class="stage" id="stage">
+    <canvas id="canvas-3d"></canvas>
+    <canvas id="canvas-2d"></canvas>
+    <div class="map-labels" id="map-labels"></div>
+
+    <!-- Stage Top-Left: Layer Chips + Camera Presets -->
+    <div class="stage-left-hud">
+      <div class="chip-row" id="layer-chips">
+        <button class="layer-chip active" data-layer="radio" style="--chip-c:var(--tide)"><span class="dot"></span>Radio</button>
+        <button class="layer-chip active" data-layer="power" style="--chip-c:var(--sun)"><span class="dot"></span>Solar</button>
+        <button class="layer-chip active" data-layer="water" style="--chip-c:var(--water)"><span class="dot"></span>Water</button>
+        <button class="layer-chip active" data-layer="sea" style="--chip-c:var(--salt)"><span class="dot"></span>Shipping</button>
+        <button class="layer-chip active" data-layer="weather" style="--chip-c:var(--alert)"><span class="dot"></span>Storms</button>
+      </div>
+      <div class="chip-row">
+        <button class="cam-btn" id="cam-national">National View</button>
+        <button class="cam-btn" id="cam-capital">Capital Close-Up</button>
+        <button class="cam-btn" id="cam-harbour">Harbour View</button>
+      </div>
+    </div>
+
+    <!-- Stage Top-Right: Map Tools + Toasts -->
+    <div class="stage-right-hud">
+      <div class="map-tools">
+        <button class="tool-btn" id="btn-paint-storm">⛈ Paint Storm</button>
+        <button class="tool-btn" id="btn-clear-skies">☀ Clear Skies</button>
+        <button class="tool-btn" id="btn-reset-cam">Reset</button>
+        <button class="tool-btn" id="btn-toggle-2d">2D Map</button>
+      </div>
+      <div class="toast-stack" id="toast-stack"></div>
+    </div>
+
+    <!-- Stage Top-Center: Guided Scenario Caption Card -->
+    <div class="caption-card" id="caption-card">
+      <div class="cap-meta">
+        <span id="cap-sc-name">Scenario</span>
+        <span id="cap-step-count">Step 1 of 5</span>
+      </div>
+      <div class="cap-title" id="cap-title">Title</div>
+      <div class="cap-body" id="cap-body">Description</div>
+      <div class="cap-foot">
+        <div class="cap-pips" id="cap-pips"></div>
+        <div class="cap-actions">
+          <button class="cam-btn" id="cap-pause">Pause</button>
+          <button class="cam-btn" id="cap-next">Next →</button>
+          <button class="cam-btn" id="cap-end" style="color:var(--alert);border-color:var(--alert)">End</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stage Bottom-Left: Dynamic 3D Legend -->
+    <div class="visual-legend" id="visual-legend"></div>
+
+    <!-- Stage Bottom: 6 Guided Scenarios -->
+    <div class="scenario-rail" id="scenario-rail"></div>
+  </main>
+
+  <!-- RIGHT INSPECTOR -->
+  <aside class="inspector" id="inspector"></aside>
+</div>
+
+<!-- Hover Tooltip -->
+<div class="map-tooltip" id="map-tooltip"></div>
+
+<!-- System Map Overlay -->
+<div class="sysmap-overlay" id="sysmap-overlay">
+  <div class="sysmap-head">
+    <div>
+      <h2 style="font-family:'Sora',sans-serif;font-size:20px;">VESPERA OS — Live Event Bus Architecture</h2>
+      <p style="font-size:12.5px;color:var(--mute);">Four layers, seven interconnected modules. Every pulse shows a live event emitted on the national bus. Click any module to inspect it.</p>
+    </div>
+    <button class="top-pill" id="btn-close-sysmap">Close (Esc)</button>
+  </div>
+  <div class="sysmap-canvas" id="sysmap-canvas"></div>
+</div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
