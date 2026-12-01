@@ -398,7 +398,7 @@ function pass(ui, sub) {
   if (sub === 'pass') return section('Lina Marrow\'s Harbor Pass', 'live', `
     <div class="pass-wrap"><div class="pass-card ${ui.passFlipped ? 'flipped' : ''}">
       <div class="pass-face"><div class="scan-line ${performance.now() < ui.scan.until ? ui.scan.cls : ''}"></div>
-        <div style="display:flex;justify-content:space-between;align-items:center"><strong style="font-family:'Sora',sans-serif;font-size:14px">REPUBLIC OF VESPERA • PASS</strong>
+        <div style="display:flex;justify-content:space-between;align-items:center"><strong style="font-family:'Bricolage Grotesque',sans-serif;font-size:14px">REPUBLIC OF VESPERA • PASS</strong>
         <span class="badge ${p.verified === true ? 'ok' : p.verified === false ? 'alert' : ''}">${p.verified === true ? 'VERIFIED' : p.verified === false ? 'REJECTED' : 'READY'}</span></div>
         <div class="list-stack" style="margin:6px 0">${p.claims.map((c, i) => `<div class="claim-row"><span>${c.label}</span><span>${c.hidden ? '••••••••' : c.key === 'licence' && p.forged ? '<b style="color:var(--alert)">FORGED-9999</b>' : c.value}</span></div>`).join('')}</div>
         <div class="mono" style="font-size:10px;color:var(--mute)">Ministry key ${p.keyFp}</div></div>

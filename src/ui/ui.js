@@ -576,7 +576,7 @@ export class VesperaUI {
           <path d="M650,218 L720,305" stroke="var(--alert)" class="flow-dash"/>
           <path d="M560,189 L520,189" stroke="var(--alert)" class="flow-dash"/>
         </g>
-        <g style="cursor:pointer" font-family="Sora, sans-serif" font-size="13" font-weight="600">
+        <g style="cursor:pointer" font-family="'Bricolage Grotesque', sans-serif" font-size="13" font-weight="600">
           <rect x="280" y="22" width="300" height="50" rx="9" fill="var(--panel-2)" stroke="var(--accent)"/>
           <text x="430" y="52" text-anchor="middle" fill="var(--ink)">CORE: Clock • World Model • Event Bus</text>
 
@@ -593,7 +593,7 @@ export class VesperaUI {
     const count = id => Object.entries(engine.busCounts).filter(([k]) => k.startsWith(id + '->')).reduce((s, [, v]) => s + v, 0);
     const boxes = { sunbank: [210, 212], tideline: [430, 212], sentinel: [650, 212], aqua: [140, 357], brine: [330, 357], pass: [530, 357], nation: [720, 357] };
     box.querySelector('svg').insertAdjacentHTML('beforeend', Object.entries(boxes).map(([id, [x, y]]) =>
-      `<text x="${x}" y="${y}" text-anchor="middle" fill="var(--mute)" font-size="11" font-family="Inter, sans-serif">${count(id)} events sent</text>`).join(''));
+      `<text x="${x}" y="${y}" text-anchor="middle" fill="var(--mute)" font-size="11" font-family="'Instrument Sans', sans-serif">${count(id)} events sent</text>`).join(''));
     box.querySelectorAll('[data-sm]').forEach(g => g.onclick = () => {
       this.toggleSystemMap(false);
       this.openModule(g.dataset.sm);

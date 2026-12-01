@@ -991,7 +991,7 @@ export class Archipelago3D {
       ctx.beginPath(); ctx.arc(sx(isl.x), sy(isl.y), isl.radius * 0.45, 0, Math.PI * 2);
       ctx.fillStyle = isl.mode === 'critical' ? '#FF6A48' : '#2D6A4F'; ctx.fill();
       ctx.strokeStyle = '#D2BC8D'; ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillStyle = '#F3F0E8'; ctx.font = '600 12px Sora, sans-serif';
+      ctx.fillStyle = '#F3F0E8'; ctx.font = '600 12px "Bricolage Grotesque", sans-serif';
       ctx.fillText(isl.name, sx(isl.x) - 24, sy(isl.y) - 18);
     }
   }

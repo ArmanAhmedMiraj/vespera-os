@@ -211,7 +211,15 @@ export class Guide {
     const BW = Math.min(360, W - 24), BOT = 96;
     bot.classList.toggle('mini', this.mode === 'idle');
 
-    if (this.mode === 'idle') { bot.style.left = (W <= 900 ? W - 84 : 90) + 'px'; bot.style.top = (H - 118) + 'px'; return; }
+    if (this.mode === 'idle') {
+      // Park in the gap between the open panel and the map, out of the way of content
+      const mw = document.getElementById('map-window');
+      const mr = mw && mw.offsetParent !== null ? mw.getBoundingClientRect() : null;
+      const side = mr && W > 900 && mr.left > 300 && mr.top < 200;
+      bot.style.left = (side ? mr.left - 70 : W - 84) + 'px';
+      bot.style.top = (H - 118) + 'px';
+      return;
+    }
 
     if (this.mode === 'narrate') {
       const cap = document.getElementById('caption-card');
@@ -245,7 +253,8 @@ export class Guide {
     if (r && r.left > bx + BW / 2) mx = bx + BW - 14;
     if (mx < 4) mx = bx + BW - 14;
     if (mx + BOT > W) mx = bx - BOT + 14;
+    if (W < 700) { mx = bx + BW - BOT + 6; my = by - BOT - 6; } // small screens: perch on top of the bubble
     bot.style.left = Math.max(4, Math.min(W - BOT - 4, mx)) + 'px';
-    bot.style.top = Math.max(64, my) + 'px';
+    bot.style.top = Math.max(4, my) + 'px';
   }
 }
