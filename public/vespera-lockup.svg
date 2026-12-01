@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 140">
+  <rect width="520" height="140" rx="28" fill="#04141C"/>
+  <g transform="translate(26 22) scale(1.5)"><defs>
+    <linearGradient id="lkt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#11475A"/><stop offset="1" stop-color="#03141C"/></linearGradient>
+    <linearGradient id="lkb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBE6B4"/><stop offset=".55" stop-color="#E3B25C"/><stop offset="1" stop-color="#B07A1E"/></linearGradient>
+    <radialGradient id="lkg" cx=".5" cy=".38" r=".42"><stop offset="0" stop-color="#F6D99A" stop-opacity=".45"/><stop offset="1" stop-color="#F6D99A" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#lkt)"/>
+  <rect x=".75" y=".75" width="62.5" height="62.5" rx="15.25" fill="none" stroke="#5BE3CF" stroke-opacity=".38" stroke-width="1.5"/>
+  <circle cx="32" cy="24" r="19" fill="url(#lkg)"/>
+  <path d="M32 7 L35 21 L48 24 L35 27 L32 41 L29 27 L16 24 L29 21 Z" fill="url(#lkb)"/>
+  <path d="M32 7 L29 21 L32 24 Z M48 24 L35 21 L32 24 Z M32 41 L35 27 L32 24 Z M16 24 L29 27 L32 24 Z" fill="#7A4E0E" fill-opacity=".38"/>
+  <circle cx="32" cy="24" r="1.9" fill="#FFF6DE"/>
+  <g fill="none" stroke="#5BE3CF" stroke-width="3.2" stroke-linecap="round">
+    <path d="M10.5 50 q5.75 -6 11.5 0"/><path d="M26.25 50 q5.75 -6 11.5 0"/><path d="M42 50 q5.75 -6 11.5 0"/>
+  </g></g>
+  <text x="138" y="80" font-family="'Bricolage Grotesque', 'Segoe UI', sans-serif" font-size="52" font-weight="800" letter-spacing="-1" fill="#EEF3EC">VESPERA</text>
+  <rect x="384" y="40" width="64" height="42" rx="12" fill="#5BE3CF"/>
+  <text x="416" y="70" text-anchor="middle" font-family="'Bricolage Grotesque', 'Segoe UI', sans-serif" font-size="26" font-weight="800" fill="#03202A">OS</text>
+  <text x="140" y="110" font-family="'Instrument Sans', 'Segoe UI', sans-serif" font-size="17" fill="#93AFB3">The operating system for an island nation</text>
+</svg>

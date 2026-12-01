@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="VESPERA OS: the national digital backbone of the Republic of Vespera, shown as a live 3D digital twin." />
   <title>VESPERA OS — National Operating System</title>
-  <link rel="icon" href="data:," />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/logo.svg" />
+  <meta name="theme-color" content="#04141C" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
@@ -15,15 +17,25 @@
   <!-- TOP BAR -->
   <header class="topbar">
     <div class="brand">
-      <div class="brand-mark">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="9" stroke-opacity="0.45" />
-          <polygon points="12,5 16,12 12,19 8,12" fill="currentColor" fill-opacity="0.25" />
-        </svg>
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="42" height="42"><defs>
+    <linearGradient id="bmt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#11475A"/><stop offset="1" stop-color="#03141C"/></linearGradient>
+    <linearGradient id="bmb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBE6B4"/><stop offset=".55" stop-color="#E3B25C"/><stop offset="1" stop-color="#B07A1E"/></linearGradient>
+    <radialGradient id="bmg" cx=".5" cy=".38" r=".42"><stop offset="0" stop-color="#F6D99A" stop-opacity=".45"/><stop offset="1" stop-color="#F6D99A" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bmt)"/>
+  <rect x=".75" y=".75" width="62.5" height="62.5" rx="15.25" fill="none" stroke="#5BE3CF" stroke-opacity=".38" stroke-width="1.5"/>
+  <circle cx="32" cy="24" r="19" fill="url(#bmg)"/>
+  <path d="M32 7 L35 21 L48 24 L35 27 L32 41 L29 27 L16 24 L29 21 Z" fill="url(#bmb)"/>
+  <path d="M32 7 L29 21 L32 24 Z M48 24 L35 21 L32 24 Z M32 41 L35 27 L32 24 Z M16 24 L29 27 L32 24 Z" fill="#7A4E0E" fill-opacity=".38"/>
+  <circle cx="32" cy="24" r="1.9" fill="#FFF6DE"/>
+  <g fill="none" stroke="#5BE3CF" stroke-width="3.2" stroke-linecap="round">
+    <path d="M10.5 50 q5.75 -6 11.5 0"/><path d="M26.25 50 q5.75 -6 11.5 0"/><path d="M42 50 q5.75 -6 11.5 0"/>
+  </g></svg>
       </div>
       <div>
-        <span class="brand-title">VESPERA OS</span>
-        <span class="brand-sub">Republic of Vespera • 3D Digital Twin</span>
+        <span class="brand-title">VESPERA<span class="brand-os">OS</span></span>
+        <span class="brand-sub">National operating system · Republic of Vespera</span>
       </div>
     </div>
 

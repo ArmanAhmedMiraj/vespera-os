@@ -1328,3 +1328,12 @@ body { font-family: 'Instrument Sans', system-ui, sans-serif; }
   font: 700 11.5px 'Instrument Sans', sans-serif; color: #FFE7B0; background: rgba(4, 20, 28, .72); border: 1px solid rgba(227, 178, 92, .55); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
 .zone-label.night { color: #C9D8FF; border-color: rgba(140, 165, 255, .55); background: rgba(6, 10, 30, .8); }
 .zone-label.sunrise, .zone-label.sunset { color: #FFC58A; border-color: rgba(255, 150, 90, .6); }
+
+/* Brand: the evening-star mark and wordmark */
+.brand { gap: 12px; }
+.brand-mark { width: 42px; height: 42px; padding: 0; border-radius: 12px; background: none; box-shadow: 0 6px 16px -6px rgba(0, 0, 0, .6), 0 0 18px -6px rgba(227, 178, 92, .55); overflow: hidden; }
+.brand-mark svg { display: block; }
+.brand-title { display: inline-flex; align-items: center; gap: 7px; font-size: 20px; font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+.brand-os { font-size: 11px; font-weight: 800; letter-spacing: .02em; padding: 3px 6px 2px; border-radius: 6px; color: #03202A; background: #5BE3CF; box-shadow: 0 0 12px -3px rgba(91, 227, 207, .7); }
+[data-theme="alabaster"] .brand-os { background: #0B8F80; color: #fff; box-shadow: none; }
+.brand-sub { margin-top: 4px; }

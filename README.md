@@ -1,3 +1,5 @@
+<p align="center"><img src="public/vespera-lockup.svg" alt="VESPERA OS" width="520"></p>
+
 # VESPERA OS
 
 **A national operating system for the Republic of Vespera** — built for DIU Dev Meetup 2026, theme 1: *Tech for a Fictional Island*.
