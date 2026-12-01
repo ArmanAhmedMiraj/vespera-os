@@ -895,3 +895,61 @@ body.mw-dragging canvas { pointer-events: none; }
   .map-tools .tool-btn { padding: 0 9px; font-size: 11.5px; }
   .sc-card { flex-basis: 130px; }
 }
+
+/* =========================================================================
+   MAP DOCK V3: docked on the side or along the top; never floats over content
+   ========================================================================= */
+.workspace[data-map="right"] { grid-template-columns: minmax(0, 1fr) var(--mapw, 46%); grid-template-rows: minmax(0, 1fr); }
+.workspace[data-map="top"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--maph, 48%) minmax(0, 1fr); }
+.workspace[data-map="top"] .map-window { grid-column: 1; grid-row: 1; border-left: none; border-bottom: 1px solid var(--edge); }
+.workspace[data-map="top"] .inspector { grid-row: 2; }
+.workspace[data-map="right"] .map-window { grid-column: 2; grid-row: 1; }
+.workspace:not([data-map="right"]):not([data-map="top"]) .map-window { grid-column: auto; grid-row: auto; }
+.workspace[data-map="right"] .mw-split, .workspace[data-map="top"] .mw-split { display: block; }
+.workspace[data-map="top"] .mw-split { left: 0; right: 0; top: auto; bottom: -5px; width: auto; height: 10px; cursor: row-resize; }
+.workspace[data-map="top"] .mw-split::after { left: 50%; top: 4px; width: 56px; height: 3px; margin: 0 0 0 -28px; }
+.workspace[data-map="top"] .mw-split:hover::after { width: 96px; height: 3px; margin-left: -48px; margin-top: 0; }
+.mw-bar { height: 46px; cursor: default; gap: 12px; padding: 0 10px 0 16px; }
+.mw-title { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); }
+.mw-title svg { color: var(--tide); }
+.mw-modes { gap: 2px; padding: 3px; border-radius: 11px; }
+.mw-modes button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 8px; font-size: 12px; }
+.mw-modes button svg { opacity: .8; }
+.mw-modes button[data-mw="min"]:hover { color: var(--alert); }
+/* Camera controls */
+#canvas-3d { touch-action: none; }
+.map-window { overscroll-behavior: contain; }
+.cam-ctl { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); z-index: 22; display: flex; flex-direction: column; gap: 3px; padding: 5px; border-radius: 14px; background: var(--panel); backdrop-filter: blur(10px); border: 1px solid var(--edge-strong); box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+.cam-ctl button { width: 34px; height: 34px; border-radius: 9px; font-size: 17px; font-weight: 600; color: var(--ink); display: grid; place-items: center; transition: background .15s, transform .1s; }
+.cam-ctl button:hover { background: var(--panel-2); }
+.cam-ctl button:active { transform: scale(.92); }
+.cc-sep { height: 1px; margin: 2px 4px; background: var(--edge); }
+.cam-hint { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); z-index: 15; font-size: 11.5px; color: var(--mute); background: var(--panel); border: 1px solid var(--edge); border-radius: 999px; padding: 4px 12px; white-space: nowrap; pointer-events: none; opacity: .85; }
+.stage.story .cam-hint { display: none; }
+@container (max-width: 900px) { .cam-hint { display: none; } }
+@container (max-width: 620px) { .cam-ctl button { width: 30px; height: 30px; font-size: 15px; } .cam-ctl { top: 46%; } }
+html, body { overscroll-behavior: none; }
+@media (max-width: 900px) {
+  .mw-modes button[data-mw="right"], .mw-modes button[data-mw="top"], .mw-modes button[data-mw="max"], .mw-modes button[data-mw="min"] { display: none !important; }
+}
+/* Camera controls sit bottom-right above the story cards; other HUD parts make room */
+.stage { container-type: size; }
+.cam-ctl { top: auto; bottom: 78px; transform: none; }
+@container (max-width: 900px) {
+  .stage-right-hud { top: auto; bottom: 74px; right: auto; left: 12px; align-items: flex-start; }
+  .visual-legend { display: none; }
+}
+@container (max-height: 600px) {
+  .stage-right-hud .toast-stack, .visual-legend, .cam-hint { display: none; }
+  .cam-ctl { flex-direction: row; bottom: 74px; }
+  .cc-sep { width: 1px; height: auto; margin: 4px 2px; }
+}
+/* Top bar fits laptop widths: drop the subtitle and the side clocks first */
+@media (max-width: 1440px) { .brand-sub { display: none; } }
+@media (max-width: 1360px) {
+  .zone-clocks .z-clock:not(:nth-child(2)) { display: none; }
+  .topbar-controls { gap: 5px; }
+  .topbar-controls .top-pill { padding-left: 10px; padding-right: 10px; }
+}
+/* Narrow map: lift camera controls above the tool row */
+@container (max-width: 600px) { .cam-ctl { bottom: 128px; } }

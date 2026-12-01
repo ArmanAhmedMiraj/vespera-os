@@ -480,8 +480,7 @@ export class Archipelago3D {
         this.lastMouse = { x: e.clientX, y: e.clientY };
       } else if (this.panning) {
         const dx = e.clientX - this.lastMouse.x, dy = e.clientY - this.lastMouse.y;
-        this.camGoalTarget.x = Math.max(-420, Math.min(420, this.camGoalTarget.x - dx * 0.65));
-        this.camGoalTarget.z = Math.max(-260, Math.min(260, this.camGoalTarget.z - dy * 0.65));
+        this.panBy(dx, dy);
         this.lastMouse = { x: e.clientX, y: e.clientY };
       } else if (e.target === this.canvas3d) {
         this.handleHover(e);
@@ -494,14 +493,64 @@ export class Archipelago3D {
       this.dragging = false; this.panning = false;
     });
     stage.addEventListener('contextmenu', e => e.preventDefault());
-    stage.addEventListener('wheel', e => {
-      if (e.target !== this.canvas3d) return;
+    // Zoom belongs to the map only: every wheel or trackpad-pinch (ctrl+wheel) over the map
+    // window is captured and turned into camera zoom, so the web page itself never zooms.
+    const mapWin = document.getElementById('map-window') || stage;
+    mapWin.addEventListener('wheel', e => {
+      const rail = e.target.closest('.scenario-rail');
+      if (rail && Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // horizontal scroll of the story cards
       e.preventDefault();
-      this.goalSpherical.radius = Math.max(60, Math.min(920, this.goalSpherical.radius + e.deltaY * 0.45));
+      const unit = e.deltaMode === 1 ? 16 : 1;
+      const factor = Math.exp(e.deltaY * unit * (e.ctrlKey ? 0.012 : 0.0016));
+      this.zoomBy(factor);
     }, { passive: false });
+    ['gesturestart', 'gesturechange'].forEach(t => mapWin.addEventListener(t, e => e.preventDefault()));
+
+    // Touch: one finger rotates, two fingers pinch-zoom and pan, all inside the map
+    let touches = null;
+    const tInfo = ts => {
+      const [a, b] = [ts[0], ts[1]];
+      return b ? { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 } : { x: a.clientX, y: a.clientY };
+    };
+    this.canvas3d.addEventListener('touchstart', e => { e.preventDefault(); touches = tInfo(e.touches); }, { passive: false });
+    this.canvas3d.addEventListener('touchmove', e => {
+      e.preventDefault();
+      const n = tInfo(e.touches);
+      if (!touches) { touches = n; return; }
+      if (e.touches.length >= 2 && touches.d) {
+        this.zoomBy(touches.d / Math.max(1, n.d));
+        this.panBy(n.x - touches.x, n.y - touches.y);
+      } else if (e.touches.length === 1 && touches.d === undefined) {
+        this.goalSpherical.theta -= (n.x - touches.x) * 0.006;
+        this.goalSpherical.phi = Math.max(0.32, Math.min(1.35, this.goalSpherical.phi - (n.y - touches.y) * 0.005));
+      }
+      touches = n;
+    }, { passive: false });
+    this.canvas3d.addEventListener('touchend', e => { touches = e.touches.length ? tInfo(e.touches) : null; });
+
+    // On-screen camera buttons
+    document.querySelectorAll('[data-cam]').forEach(b => b.addEventListener('click', () => {
+      const c = b.dataset.cam;
+      if (c === 'in') this.zoomBy(0.8);
+      else if (c === 'out') this.zoomBy(1.25);
+      else if (c === 'left') this.goalSpherical.theta += 0.35;
+      else if (c === 'right') this.goalSpherical.theta -= 0.35;
+      else if (c === 'up') this.goalSpherical.phi = Math.max(0.32, this.goalSpherical.phi - 0.15);
+      else if (c === 'down') this.goalSpherical.phi = Math.min(1.35, this.goalSpherical.phi + 0.15);
+      else if (c === 'reset') this.flyTo(0, 10, 640, 0.08, 0.92);
+    }));
     stage.addEventListener('dblclick', e => {
       if (e.target === this.canvas3d) this.flyTo(0, 10, 640, 0.08, 0.92);
     });
+  }
+
+  // Camera helpers used by wheel, pinch and the on-screen buttons
+  zoomBy(f) { this.goalSpherical.radius = Math.max(60, Math.min(1100, this.goalSpherical.radius * f)); }
+  panBy(dx, dy) {
+    const k = this.spherical.radius / 700, th = this.spherical.theta;
+    const mx = -dx * k, mz = -dy * k;
+    this.camGoalTarget.x = Math.max(-480, Math.min(480, this.camGoalTarget.x + mx * Math.cos(th) + mz * Math.sin(th)));
+    this.camGoalTarget.z = Math.max(-320, Math.min(320, this.camGoalTarget.z - mx * Math.sin(th) + mz * Math.cos(th)));
   }
 
   raycastIsland(e) {

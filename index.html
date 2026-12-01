@@ -63,19 +63,17 @@
   <div class="workspace" id="workspace">
   <aside class="inspector" id="inspector"></aside>
   <div class="map-window" id="map-window">
-    <div class="mw-bar" id="mw-bar" title="Drag to move the map (in floating mode)">
-      <span class="mw-grip">⠿</span><span class="mw-title">Live 3D map of Vespera</span>
-      <div class="mw-modes">
-        <button data-mw="split" title="Dock beside the module">◧ Dock</button>
-        <button data-mw="float" title="Floating window you can drag and resize">⧉ Float</button>
-        <button data-mw="max" title="Fill the workspace">⤢ Large</button>
-        <button data-mw="full" title="Full screen">⛶ Full screen</button>
-        <button data-mw="min" title="Minimise">— Hide</button>
+    <div class="mw-bar" id="mw-bar" title="Double-click to enlarge or restore the map">
+      <span class="mw-title"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>Live 3D map</span>
+      <div class="mw-modes" role="group" aria-label="Map position">
+        <button data-mw="right" title="Dock the map on the right side"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/></svg>Side</button>
+        <button data-mw="top" title="Dock the map along the top"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 11h18"/></svg>Top</button>
+        <button data-mw="max" title="Fill the workspace"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Large</button>
+        <button data-mw="full" title="Full screen"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12h8M12 8v8"/></svg>Full screen</button>
+        <button data-mw="min" title="Hide the map"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>Hide</button>
       </div>
     </div>
-    <div class="mw-split" id="mw-split" title="Drag to resize"></div>
-    <div class="mw-h n" data-h="n"></div><div class="mw-h s" data-h="s"></div><div class="mw-h e" data-h="e"></div><div class="mw-h w" data-h="w"></div>
-    <div class="mw-h ne" data-h="ne"></div><div class="mw-h nw" data-h="nw"></div><div class="mw-h se" data-h="se"></div><div class="mw-h sw" data-h="sw"></div>
+    <div class="mw-split" id="mw-split" title="Drag to resize the map"></div>
   <main class="stage" id="stage">
     <canvas id="canvas-3d"></canvas>
     <canvas id="canvas-2d"></canvas>
@@ -131,6 +129,19 @@
 
     <!-- Stage Bottom: 6 Guided Scenarios -->
     <div class="scenario-rail" id="scenario-rail"></div>
+    <!-- Map camera controls: zoom, rotate, tilt and reset act on the map only -->
+    <div class="cam-ctl" aria-label="Map camera">
+      <button data-cam="in" title="Zoom in (or scroll / pinch on the map)">+</button>
+      <button data-cam="out" title="Zoom out">−</button>
+      <span class="cc-sep"></span>
+      <button data-cam="left" title="Rotate left">⟲</button>
+      <button data-cam="right" title="Rotate right">⟳</button>
+      <button data-cam="up" title="Tilt up">⤒</button>
+      <button data-cam="down" title="Tilt down">⤓</button>
+      <span class="cc-sep"></span>
+      <button data-cam="reset" title="Reset view">⌖</button>
+    </div>
+    <div class="cam-hint">Drag to rotate · Right-drag or Shift-drag to pan · Scroll or pinch to zoom</div>
   </main>
   </div>
   <button class="mw-restore" id="mw-restore">🗺 Show 3D map</button>
