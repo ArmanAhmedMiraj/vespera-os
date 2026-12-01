@@ -143,7 +143,8 @@ export class VesperaUI {
 
     // Keyboard shortcuts
     window.addEventListener('keydown', e => {
-      if (e.key >= '1' && e.key <= String(MODULES.length)) this.openModule(MODULES[Number(e.key) - 1].id);
+      const n = Number(e.key);
+      if (e.key.length === 1 && n >= 1 && n <= Math.min(9, MODULES.length) && !e.target.closest('input, select, textarea')) this.openModule(MODULES[n - 1].id);
       else if (e.key === 'Escape') {
         if (document.getElementById('sysmap-overlay').classList.contains('open')) this.toggleSystemMap(false);
         else if (this.activeScenario) this.endScenario();
