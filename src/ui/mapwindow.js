@@ -1,10 +1,10 @@
 // The 3D map panel inside the workspace. It is always docked, never floating over content:
-//   right – docked on the right side; drag the divider to change its width
-//   top   – docked along the top; drag the divider to change its height
+//   right – fixed on the right side of the workspace
+//   top   – fixed along the top of the workspace
 //   max   – fills the whole workspace
 //   full  – browser full screen
 //   min   – hidden; a "Show 3D map" button brings it back
-// The chosen position and size are remembered between tabs and visits.
+// The chosen position is remembered between tabs and visits.
 
 const KEY = 'vespera-map-dock';
 
@@ -12,20 +12,19 @@ export function initMapWindow(onResize) {
   const ws = document.getElementById('workspace');
   const win = document.getElementById('map-window');
   const bar = document.getElementById('mw-bar');
-  const split = document.getElementById('mw-split');
   const restore = document.getElementById('mw-restore');
 
-  let st = { mode: 'right', rightW: 0.46, topH: 0.48, prev: 'right' };
-  try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* storage unavailable */ }
+  let st = { mode: 'right', prev: 'right' };
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+    if (saved.mode) st.mode = saved.mode;
+    if (saved.prev) st.prev = saved.prev;
+  } catch (e) { /* storage unavailable */ }
   if (!['right', 'top', 'max', 'min'].includes(st.mode)) st.mode = 'right';
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* storage unavailable */ } };
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   function apply() {
-    const W = ws.clientWidth, H = ws.clientHeight;
     ws.dataset.map = st.mode;
-    ws.style.setProperty('--mapw', clamp(st.rightW * W, 340, Math.max(340, W - 480)) + 'px');
-    ws.style.setProperty('--maph', clamp(st.topH * H, 240, Math.max(240, H - 240)) + 'px');
     document.querySelectorAll('[data-mw]').forEach(b => b.classList.toggle('on', b.dataset.mw === st.mode));
     save();
     requestAnimationFrame(onResize);
@@ -33,14 +32,14 @@ export function initMapWindow(onResize) {
 
   function setMode(m) {
     if (m === 'full') {
-      if (st.mode !== 'full') st.prev = st.mode;
+      if (st.mode !== 'full') st.prev = st.mode === 'top' ? 'top' : 'right';
       const req = win.requestFullscreen || win.webkitRequestFullscreen;
       if (req) req.call(win).then(() => { st.mode = 'full'; apply(); }).catch(() => { st.mode = 'max'; apply(); });
       else { st.mode = 'max'; apply(); }
       return;
     }
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    if (m === 'max' || m === 'min') { if (st.mode === 'right' || st.mode === 'top') st.prev = st.mode; }
+    if (m === 'right' || m === 'top') st.prev = m;
     st.mode = m;
     apply();
   }
@@ -55,29 +54,24 @@ export function initMapWindow(onResize) {
     setMode(st.mode === 'max' ? (st.prev || 'right') : 'max');
   });
 
-  // Drag the divider: changes width when docked on the side, height when docked on top
-  split.addEventListener('pointerdown', e => {
-    if (st.mode !== 'right' && st.mode !== 'top') return;
-    e.preventDefault();
-    split.setPointerCapture(e.pointerId);
-    const w0 = ws.getBoundingClientRect();
-    document.body.classList.add('mw-dragging');
-    const move = ev => {
-      if (st.mode === 'right') st.rightW = clamp((w0.right - ev.clientX) / w0.width, 0.25, 0.75);
-      else st.topH = clamp((ev.clientY - w0.top) / w0.height, 0.25, 0.8);
-      apply();
-    };
-    const up = () => {
-      split.removeEventListener('pointermove', move);
-      split.removeEventListener('pointerup', up);
-      document.body.classList.remove('mw-dragging');
-      save(); onResize();
-    };
-    split.addEventListener('pointermove', move);
-    split.addEventListener('pointerup', up);
-  });
+  // Guided demo strip: arrow buttons and mouse wheel scroll it sideways
+  const rail = document.getElementById('scenario-rail');
+  const prev = document.getElementById('rail-prev');
+  const next = document.getElementById('rail-next');
+  const step = () => Math.max(200, rail.clientWidth * 0.8);
+  const arrows = () => {
+    const max = rail.scrollWidth - rail.clientWidth;
+    prev.disabled = rail.scrollLeft <= 2;
+    next.disabled = rail.scrollLeft >= max - 2;
+    prev.parentElement.classList.toggle('no-scroll', max <= 2);
+  };
+  prev.addEventListener('click', () => rail.scrollBy({ left: -step(), behavior: 'smooth' }));
+  next.addEventListener('click', () => rail.scrollBy({ left: step(), behavior: 'smooth' }));
+  rail.addEventListener('scroll', arrows, { passive: true });
+  new ResizeObserver(arrows).observe(rail);
+  setTimeout(arrows, 300);
 
-  window.addEventListener('resize', apply);
+  window.addEventListener('resize', () => requestAnimationFrame(onResize));
   apply();
   return { setMode };
 }

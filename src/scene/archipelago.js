@@ -438,7 +438,7 @@ export class Archipelago3D {
 
   flyTo(x, z, radius, theta, phi) {
     this.camGoalTarget.x = x; this.camGoalTarget.z = z;
-    if (radius !== undefined) this.goalSpherical.radius = radius;
+    if (radius !== undefined) this.goalSpherical.radius = Math.min(1100, radius * (this.fit || 1));
     if (theta !== undefined) this.goalSpherical.theta = theta;
     if (phi !== undefined) this.goalSpherical.phi = phi;
   }
@@ -454,6 +454,13 @@ export class Archipelago3D {
     if (this.available) {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
+      // Keep the whole archipelago framed whatever the map's shape: a narrow map
+      // pulls the camera back, a wide short map brings it closer.
+      const fit = Math.max(0.75, Math.min(1.6, 1.9 / (w / h)));
+      const k = fit / (this.fit || 1);
+      this.fit = fit;
+      this.goalSpherical.radius = Math.max(60, Math.min(1100, this.goalSpherical.radius * k));
+      this.spherical.radius = Math.max(60, Math.min(1100, this.spherical.radius * k));
       this.renderer.setSize(w, h, false);
     }
     this.canvas2d.width = w; this.canvas2d.height = h;
@@ -476,7 +483,7 @@ export class Archipelago3D {
       if (this.dragging) {
         const dx = e.clientX - this.lastMouse.x, dy = e.clientY - this.lastMouse.y;
         this.goalSpherical.theta -= dx * 0.006;
-        this.goalSpherical.phi = Math.max(0.32, Math.min(1.35, this.goalSpherical.phi - dy * 0.005));
+        this.goalSpherical.phi = Math.max(0.32, Math.min(1.25, this.goalSpherical.phi - dy * 0.005));
         this.lastMouse = { x: e.clientX, y: e.clientY };
       } else if (this.panning) {
         const dx = e.clientX - this.lastMouse.x, dy = e.clientY - this.lastMouse.y;
@@ -497,12 +504,18 @@ export class Archipelago3D {
     // window is captured and turned into camera zoom, so the web page itself never zooms.
     const mapWin = document.getElementById('map-window') || stage;
     mapWin.addEventListener('wheel', e => {
-      const rail = e.target.closest('.scenario-rail');
-      if (rail && Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // horizontal scroll of the story cards
       e.preventDefault();
       const unit = e.deltaMode === 1 ? 16 : 1;
-      const factor = Math.exp(e.deltaY * unit * (e.ctrlKey ? 0.012 : 0.0016));
-      this.zoomBy(factor);
+      // Over the demo strip: the wheel scrolls the cards sideways
+      const rail = e.target.closest('.mw-demos');
+      if (rail) {
+        const r = rail.querySelector('.scenario-rail');
+        r.scrollLeft += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * unit;
+        return;
+      }
+      // Over the map itself: zoom the camera. Over the toolbars: do nothing (no page zoom).
+      if (!e.target.closest('#stage')) return;
+      this.zoomBy(Math.exp(e.deltaY * unit * (e.ctrlKey ? 0.012 : 0.0016)));
     }, { passive: false });
     ['gesturestart', 'gesturechange'].forEach(t => mapWin.addEventListener(t, e => e.preventDefault()));
 
@@ -522,7 +535,7 @@ export class Archipelago3D {
         this.panBy(n.x - touches.x, n.y - touches.y);
       } else if (e.touches.length === 1 && touches.d === undefined) {
         this.goalSpherical.theta -= (n.x - touches.x) * 0.006;
-        this.goalSpherical.phi = Math.max(0.32, Math.min(1.35, this.goalSpherical.phi - (n.y - touches.y) * 0.005));
+        this.goalSpherical.phi = Math.max(0.32, Math.min(1.25, this.goalSpherical.phi - (n.y - touches.y) * 0.005));
       }
       touches = n;
     }, { passive: false });
@@ -536,7 +549,7 @@ export class Archipelago3D {
       else if (c === 'left') this.goalSpherical.theta += 0.35;
       else if (c === 'right') this.goalSpherical.theta -= 0.35;
       else if (c === 'up') this.goalSpherical.phi = Math.max(0.32, this.goalSpherical.phi - 0.15);
-      else if (c === 'down') this.goalSpherical.phi = Math.min(1.35, this.goalSpherical.phi + 0.15);
+      else if (c === 'down') this.goalSpherical.phi = Math.min(1.25, this.goalSpherical.phi + 0.15);
       else if (c === 'reset') this.flyTo(0, 10, 640, 0.08, 0.92);
     }));
     stage.addEventListener('dblclick', e => {
@@ -877,7 +890,7 @@ export class Archipelago3D {
     }
     const rect = this.canvas3d.getBoundingClientRect();
     const place = (el, v) => {
-      if (v.z > 1) { el.style.opacity = '0'; return false; }
+      if (v.z > 1 || v.x < -1.02 || v.x > 1.02 || v.y < -1.02 || v.y > 0.97) { el.style.opacity = '0'; return false; }
       el.style.left = ((v.x * 0.5 + 0.5) * rect.width) + 'px';
       el.style.top = ((-v.y * 0.5 + 0.5) * rect.height) + 'px';
       return true;
@@ -933,7 +946,7 @@ export class Archipelago3D {
 
     // Facility labels appear for the selected island when the camera is close enough to read them
     const focus = this.hooks.focusIsland && this.hooks.focusIsland();
-    const close = this.spherical.radius < 330;
+    const close = this.spherical.radius < 330 * Math.max(1, this.fit || 1);
     engine.facilities.forEach(f => {
       const el = this.facLabelEls[f.id];
       if (!close || f.islandId !== focus || f.type === 'hub') { el.style.opacity = '0'; return; }

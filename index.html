@@ -63,7 +63,7 @@
   <div class="workspace" id="workspace">
   <aside class="inspector" id="inspector"></aside>
   <div class="map-window" id="map-window">
-    <div class="mw-bar" id="mw-bar" title="Double-click to enlarge or restore the map">
+    <div class="mw-bar" id="mw-bar">
       <span class="mw-title"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>Live 3D map</span>
       <div class="mw-modes" role="group" aria-label="Map position">
         <button data-mw="right" title="Dock the map on the right side"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/></svg>Side</button>
@@ -73,76 +73,87 @@
         <button data-mw="min" title="Hide the map"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>Hide</button>
       </div>
     </div>
-    <div class="mw-split" id="mw-split" title="Drag to resize the map"></div>
-  <main class="stage" id="stage">
-    <canvas id="canvas-3d"></canvas>
-    <canvas id="canvas-2d"></canvas>
-    <div class="map-labels" id="map-labels"></div>
 
-    <!-- Stage Top-Left: Layer Chips + Camera Presets -->
-    <div class="stage-left-hud">
-      <div class="chip-row" id="layer-chips">
-        <button class="layer-chip active" data-layer="radio" style="--chip-c:var(--tide)"><span class="dot"></span>Radio</button>
-        <button class="layer-chip active" data-layer="power" style="--chip-c:var(--sun)"><span class="dot"></span>Solar</button>
-        <button class="layer-chip active" data-layer="water" style="--chip-c:var(--water)"><span class="dot"></span>Water</button>
-        <button class="layer-chip active" data-layer="sea" style="--chip-c:var(--salt)"><span class="dot"></span>Shipping</button>
-        <button class="layer-chip active" data-layer="weather" style="--chip-c:var(--alert)"><span class="dot"></span>Storms</button>
+    <!-- Map toolbar: sits above the map, never on top of it -->
+    <div class="mw-toolbar" id="mw-toolbar">
+      <div class="tb-group" aria-label="Map layers">
+        <span class="tb-label">Layers</span>
+        <div class="chip-row" id="layer-chips">
+          <button class="layer-chip active" data-layer="radio" style="--chip-c:var(--tide)"><span class="dot"></span>Radio</button>
+          <button class="layer-chip active" data-layer="power" style="--chip-c:var(--sun)"><span class="dot"></span>Solar</button>
+          <button class="layer-chip active" data-layer="water" style="--chip-c:var(--water)"><span class="dot"></span>Water</button>
+          <button class="layer-chip active" data-layer="sea" style="--chip-c:var(--salt)"><span class="dot"></span>Shipping</button>
+          <button class="layer-chip active" data-layer="weather" style="--chip-c:var(--alert)"><span class="dot"></span>Storms</button>
+        </div>
       </div>
-      <div class="chip-row">
-        <button class="cam-btn" id="cam-national">National View</button>
-        <button class="cam-btn" id="cam-capital">Capital Close-Up</button>
-        <button class="cam-btn" id="cam-harbour">Harbour View</button>
+      <div class="tb-group" aria-label="Camera views">
+        <span class="tb-label">View</span>
+        <div class="tb-seg">
+          <button class="cam-btn" id="cam-national">Nation</button>
+          <button class="cam-btn" id="cam-capital">Capital</button>
+          <button class="cam-btn" id="cam-harbour">Harbour</button>
+        </div>
       </div>
-    </div>
-
-    <!-- Stage Top-Right: Map Tools + Toasts -->
-    <div class="stage-right-hud">
-      <div class="map-tools">
-        <button class="tool-btn" id="btn-paint-storm">⛈ Paint Storm</button>
-        <button class="tool-btn" id="btn-clear-skies">☀ Clear Skies</button>
-        <button class="tool-btn" id="btn-reset-cam">Reset</button>
-        <button class="tool-btn" id="btn-toggle-2d">2D Map</button>
-      </div>
-      <div class="toast-stack" id="toast-stack"></div>
-    </div>
-
-    <!-- Stage Top-Center: Guided Scenario Caption Card -->
-    <div class="caption-card" id="caption-card">
-      <div class="cap-meta">
-        <span id="cap-sc-name">Scenario</span>
-        <span id="cap-step-count">Step 1 of 5</span>
-      </div>
-      <div class="cap-title" id="cap-title">Title</div>
-      <div class="cap-body" id="cap-body">Description</div>
-      <div class="cap-foot">
-        <div class="cap-pips" id="cap-pips"></div>
-        <div class="cap-actions">
-          <button class="cam-btn" id="cap-pause">Pause</button>
-          <button class="cam-btn" id="cap-next">Next →</button>
-          <button class="cam-btn" id="cap-end" style="color:var(--alert);border-color:var(--alert)">End</button>
+      <div class="tb-group tb-tools" aria-label="Map tools">
+        <span class="tb-label">Tools</span>
+        <div class="map-tools">
+          <button class="tool-btn" id="btn-paint-storm">⛈ Paint storm</button>
+          <button class="tool-btn" id="btn-clear-skies">☀ Clear skies</button>
+          <button class="tool-btn" id="btn-toggle-2d">2D map</button>
         </div>
       </div>
     </div>
 
-    <!-- Stage Bottom-Left: Dynamic 3D Legend -->
-    <div class="visual-legend" id="visual-legend"></div>
+    <main class="stage" id="stage">
+      <canvas id="canvas-3d"></canvas>
+      <canvas id="canvas-2d"></canvas>
+      <div class="map-labels" id="map-labels"></div>
 
-    <!-- Stage Bottom: 6 Guided Scenarios -->
-    <div class="scenario-rail" id="scenario-rail"></div>
-    <!-- Map camera controls: zoom, rotate, tilt and reset act on the map only -->
-    <div class="cam-ctl" aria-label="Map camera">
-      <button data-cam="in" title="Zoom in (or scroll / pinch on the map)">+</button>
-      <button data-cam="out" title="Zoom out">−</button>
-      <span class="cc-sep"></span>
-      <button data-cam="left" title="Rotate left">⟲</button>
-      <button data-cam="right" title="Rotate right">⟳</button>
-      <button data-cam="up" title="Tilt up">⤒</button>
-      <button data-cam="down" title="Tilt down">⤓</button>
-      <span class="cc-sep"></span>
-      <button data-cam="reset" title="Reset view">⌖</button>
+      <!-- Notifications (top-right of the map) -->
+      <div class="stage-right-hud"><div class="toast-stack" id="toast-stack"></div></div>
+
+      <!-- Guided scenario caption (top-centre of the map) -->
+      <div class="caption-card" id="caption-card">
+        <div class="cap-meta">
+          <span id="cap-sc-name">Scenario</span>
+          <span id="cap-step-count">Step 1 of 5</span>
+        </div>
+        <div class="cap-title" id="cap-title">Title</div>
+        <div class="cap-body" id="cap-body">Description</div>
+        <div class="cap-foot">
+          <div class="cap-pips" id="cap-pips"></div>
+          <div class="cap-actions">
+            <button class="cam-btn" id="cap-pause">Pause</button>
+            <button class="cam-btn" id="cap-next">Next →</button>
+            <button class="cam-btn" id="cap-end" style="color:var(--alert);border-color:var(--alert)">End</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Legend (bottom-left of the map) -->
+      <div class="visual-legend" id="visual-legend"></div>
+
+      <!-- Camera controls (bottom-right of the map): act on the map only -->
+      <div class="cam-ctl" aria-label="Map camera" title="Drag the map to rotate · Right-drag or Shift-drag to move · Scroll or pinch to zoom">
+        <button data-cam="in" title="Zoom in (or scroll / pinch on the map)">+</button>
+        <button data-cam="out" title="Zoom out">−</button>
+        <span class="cc-sep"></span>
+        <button data-cam="left" title="Rotate left">⟲</button>
+        <button data-cam="right" title="Rotate right">⟳</button>
+        <button data-cam="up" title="Tilt up">⤒</button>
+        <button data-cam="down" title="Tilt down">⤓</button>
+        <span class="cc-sep"></span>
+        <button id="btn-reset-cam" title="Reset view">⌖</button>
+      </div>
+    </main>
+
+    <!-- Guided demos: a strip below the map -->
+    <div class="mw-demos">
+      <span class="tb-label">Guided demos</span>
+      <button class="rail-arrow" id="rail-prev" aria-label="Previous demos">‹</button>
+      <div class="scenario-rail" id="scenario-rail"></div>
+      <button class="rail-arrow" id="rail-next" aria-label="Next demos">›</button>
     </div>
-    <div class="cam-hint">Drag to rotate · Right-drag or Shift-drag to pan · Scroll or pinch to zoom</div>
-  </main>
   </div>
   <button class="mw-restore" id="mw-restore">🗺 Show 3D map</button>
   </div>

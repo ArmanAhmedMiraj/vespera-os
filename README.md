@@ -29,8 +29,9 @@ Vespera is a new island nation with no legacy infrastructure. Its brief gives it
 - **Seven guided scenarios:** Island independence, Monsoon landfall, Blackout on Velo, Boat overdue, Medical evacuation, Double-spend attempt, Offline ID check.
 - **System map:** the live event bus between modules, with event counts.
 - **Two themes:** Dark (Abyssal) and Light (Alabaster), one toggle in the top bar.
-- **Map dock:** the 3D map stays docked in one fixed place, either along the right side or across the top of the workspace, so it never covers the open system. Drag the divider to resize it, or switch to Large, Full screen or Hide. The dock position and size are remembered.
-- **Independent map camera:** mouse wheel, trackpad pinch and touch pinch zoom only the map, never the page. Drag to rotate, right-drag or Shift-drag to pan, two fingers to pan on touch, and use the on-map buttons for zoom, rotate, tilt and reset.
+- **Map dock:** the 3D map stays in one fixed place, either on the right side or across the top of the workspace, so it never covers the open system. It can also fill the workspace (Large), go full screen, or be hidden. The chosen position is remembered.
+- **Organised map panel:** a toolbar above the map groups the controls into Layers, View and Tools; a strip below the map holds the guided demos with arrow buttons. Only small overlays sit on the map itself: notifications, the scenario caption, the legend and the camera controls.
+- **Independent map camera:** mouse wheel, trackpad pinch and touch pinch zoom only the map, never the page. Drag to rotate, right-drag or Shift-drag to pan, two fingers to pan on touch, and use the on-map buttons for zoom, rotate, tilt and reset. The camera keeps the whole archipelago framed whatever shape the map panel has.
 
 ## How the interface is organised
 
