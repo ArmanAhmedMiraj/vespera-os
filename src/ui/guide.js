@@ -309,8 +309,9 @@ export class Guide {
       const mw = document.getElementById('map-window');
       const mr = mw && mw.offsetParent !== null ? mw.getBoundingClientRect() : null;
       const side = mr && W > 900 && mr.left > 300 && mr.top < 200;
-      bot.style.left = (side ? mr.left - 70 : W - 84) + 'px';
-      bot.style.top = (H - 118) + 'px';
+      const big = mr && !side && W > 900 && mr.top < 140 && mr.height > H * 0.7;
+      bot.style.left = (side ? mr.left - 70 : big ? mr.right - 150 : W - 84) + 'px';
+      bot.style.top = (big ? H - 190 : H - 118) + 'px';
       return;
     }
 

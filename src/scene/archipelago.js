@@ -73,6 +73,7 @@ export class Archipelago3D {
       this.buildRadioAndPackets();
       this.buildShipping();
       this.buildRain();
+      this.buildTownLights();
       this.applyTheme('abyssal');
       this.available = true;
       this.resize();
@@ -116,45 +117,92 @@ export class Archipelago3D {
       uReflect: { value: new THREE.Color(0x2A4D6E) },
       uFog: { value: new THREE.Color(0x101C2B) }
     };
+    Object.assign(this.oceanUniforms, {
+      uSunDir: { value: new THREE.Vector3(0.3, 0.8, 0.3).normalize() },
+      uZoneSun: { value: new THREE.Vector3(1, 1, 1) },
+      uSky: { value: new THREE.Color(0x2A4D6E) }
+    });
+    // Waves: five directional wave trains (bigger and choppier under storms). The fragment
+    // shader rebuilds the surface normal from the same waves, then lights it with the sun of
+    // the local time zone: sun glint by day, dark water and moonlight by night.
+    const WAVES = `
+      float sf(vec2 p){ float s=0.0; for(int i=0;i<6;i++){ if(uStorms[i].w>0.1){ s=max(s, 1.0-smoothstep(uStorms[i].z*0.25, uStorms[i].z*1.35, length(p-uStorms[i].xy))); } } return s; }
+      float wave(vec2 p, vec2 d, float f, float sp, float a){ return a*sin(dot(p,d)*f + uTime*sp); }
+      float H(vec2 p, float s){
+        float amp = 1.0 + s*2.6;
+        return amp*( wave(p, vec2(0.86,0.5), 0.022, 1.1, 1.0) + wave(p, vec2(-0.4,0.92), 0.031, 1.35, 0.6)
+          + wave(p, vec2(0.2,-0.98), 0.055, 1.9, 0.32) + wave(p, vec2(-0.93,-0.36), 0.083, 2.4, 0.18) + wave(p, vec2(0.66,-0.75), 0.13, 3.1, 0.09) );
+      }`;
     const oceanMat = new THREE.ShaderMaterial({
       uniforms: this.oceanUniforms,
       vertexShader: `
-        uniform float uTime; varying vec3 vWP; varying float vW;
+        uniform float uTime; uniform vec4 uStorms[6]; varying vec3 vWP; varying float vS;
+        ${WAVES}
         void main(){
           vec4 wp = modelMatrix * vec4(position, 1.0);
-          float w = sin(wp.x*0.025+uTime*1.1)*cos(wp.z*0.022+uTime*0.85)*1.1 + sin(wp.x*0.06-uTime*1.5)*0.4;
-          wp.y += w; vW = w; vWP = wp.xyz;
+          float s = sf(wp.xz); vS = s;
+          wp.y += H(wp.xz, s);
+          vWP = wp.xyz;
           gl_Position = projectionMatrix * viewMatrix * wp;
         }`,
       fragmentShader: `
         uniform float uTime; uniform vec3 uIslands[8]; uniform vec4 uStorms[6];
         uniform vec3 uDeep; uniform vec3 uMid; uniform vec3 uShallow; uniform vec3 uReflect; uniform vec3 uFog;
-        varying vec3 vWP; varying float vW;
+        uniform vec3 uSunDir; uniform vec3 uZoneSun; uniform vec3 uSky;
+        varying vec3 vWP; varying float vS;
+        ${WAVES}
         void main(){
-          float minE = 999.0;
-          for(int i=0;i<8;i++){ minE = min(minE, length(vWP.xz - uIslands[i].xy) - uIslands[i].z*0.84); }
-          float coast = 1.0 - smoothstep(-2.0, 48.0, minE);
-          vec3 col = mix(uDeep, uMid, smoothstep(-1.4, 1.4, vW));
-          col = mix(col, uShallow, coast * 0.85);
-          if(minE < 12.0 && minE > -5.0){
-            float fm = smoothstep(0.55, 0.9, sin(minE*1.1 - uTime*2.8 + vWP.x*0.08)) * (1.0 - smoothstep(0.0, 12.0, minE));
-            col = mix(col, vec3(0.92,0.97,1.0), fm * 0.72);
-          }
-          vec3 N = normalize(vec3(cos(vWP.x*0.04+uTime)*0.12, 1.0, sin(vWP.z*0.04+uTime)*0.12));
+          vec2 p = vWP.xz;
+          float e = 1.2;
+          float h0 = H(p, vS);
+          float ripple = sin(p.x*0.42+uTime*3.7)*sin(p.y*0.37-uTime*3.1)*0.18 + sin(p.x*0.9-p.y*0.7+uTime*5.0)*0.08;
+          vec3 N = normalize(vec3(-(H(p+vec2(e,0.0),vS)-h0)/e - cos(p.x*0.42)*0.06, 1.0, -(H(p+vec2(0.0,e),vS)-h0)/e - cos(p.y*0.37)*0.06));
+          N = normalize(N + vec3(ripple*0.35, 0.0, ripple*0.3));
           vec3 V = normalize(cameraPosition - vWP);
-          float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-          col = mix(col, uReflect, fres * 0.5);
-          for(int i=0;i<6;i++){
-            if(uStorms[i].w > 0.1){
-              float sm = 1.0 - smoothstep(uStorms[i].z*0.15, uStorms[i].z*1.1, length(vWP.xz - uStorms[i].xy));
-              col = mix(col, vec3(0.02,0.05,0.09), sm * 0.65);
-            }
+
+          // Local sun for this part of the sea: West (UTC-1) | Capital | East (UTC+1)
+          float mx = vWP.x + 500.0;
+          float zs = mix(mix(uZoneSun.x, uZoneSun.y, smoothstep(310.0, 370.0, mx)), uZoneSun.z, smoothstep(605.0, 665.0, mx));
+          float day = smoothstep(-0.05, 0.3, zs);
+          float dusk = (1.0 - smoothstep(0.0, 0.35, abs(zs - 0.06))) * 0.9;
+
+          // Depth colour: deeper water away from the coasts
+          float minE = 999.0;
+          for(int i=0;i<8;i++){ minE = min(minE, length(p - uIslands[i].xy) - uIslands[i].z*0.84); }
+          float coast = 1.0 - smoothstep(-2.0, 60.0, minE);
+          vec3 col = mix(uDeep, uMid, smoothstep(-1.2, 1.4, h0) * 0.8 + 0.1);
+          col = mix(col, uShallow, coast * 0.9);
+          // shoreline foam
+          if(minE < 14.0 && minE > -5.0){
+            float fm = smoothstep(0.5, 0.92, sin(minE*1.1 - uTime*2.8 + p.x*0.08)) * (1.0 - smoothstep(0.0, 14.0, minE));
+            col = mix(col, vec3(0.93,0.97,1.0), fm * 0.75);
           }
+          // sky reflection (Fresnel) and the sun's glitter path
+          float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
+          col = mix(col, mix(uReflect, uSky, 0.5), fres * 0.65);
+          vec3 Hh = normalize(uSunDir + V);
+          float glint = pow(max(dot(N, Hh), 0.0), 220.0) * 2.2 + pow(max(dot(N, Hh), 0.0), 30.0) * 0.12;
+          vec3 sunCol = mix(vec3(1.0,0.93,0.78), vec3(1.0,0.55,0.3), dusk);
+          col += sunCol * glint * day * (1.0 - vS*0.8);
+          col = mix(col, col + vec3(0.35,0.12,0.02), dusk * 0.25);
+          // storms: dark, rough water with whitecaps on the crests
+          float crest = smoothstep(0.55, 1.0, h0 / (1.0 + vS*2.6) + ripple);
+          col = mix(col, vec3(0.03,0.055,0.075), vS * 0.6);
+          col = mix(col, vec3(0.85,0.9,0.92), crest * vS * 0.55);
+          // night: deep blue water with a faint cool moon sheen
+          vec3 nightCol = col * vec3(0.2, 0.26, 0.42) + vec3(0.0, 0.012, 0.03);
+          float moon = pow(max(dot(N, normalize(vec3(-0.3, 0.8, 0.5) + V)), 0.0), 160.0) * 0.6;
+          nightCol += vec3(0.55, 0.65, 0.85) * moon;
+          col = mix(nightCol, col, day * 0.88 + 0.12);
+          // time-zone borders drawn on the water as dashed lines
+          float dash = step(0.5, fract(vWP.z * 0.035));
+          float border = (1.0 - smoothstep(0.0, 1.1, abs(mx - 340.0))) + (1.0 - smoothstep(0.0, 1.1, abs(mx - 635.0)));
+          col = mix(col, vec3(0.95, 0.78, 0.42), border * dash * 0.22);
           float fog = smoothstep(850.0, 2100.0, length(cameraPosition - vWP));
-          gl_FragColor = vec4(mix(col, uFog, fog), 1.0);
+          gl_FragColor = vec4(mix(col, uFog * mix(0.35, 1.0, day), fog), 1.0);
         }`
     });
-    this.oceanMesh = new THREE.Mesh(new THREE.PlaneGeometry(3400, 2400, 96, 72), oceanMat);
+    this.oceanMesh = new THREE.Mesh(new THREE.PlaneGeometry(3400, 2400, 240, 170), oceanMat);
     this.oceanMesh.rotation.x = -Math.PI / 2;
     this.groups.world.add(this.oceanMesh);
   }
@@ -384,31 +432,142 @@ export class Archipelago3D {
   }
 
   buildRain() {
-    // Storm cloud pool + Rain particles
+    // Each storm: a band of dark cloud puffs (a spiral for cyclones), rain under it, and lightning
+    const puffGeo = new THREE.SphereGeometry(1, 12, 8);
+    const rainCount = 260;
     for (let i = 0; i < 6; i++) {
       const g = new THREE.Group();
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.08, 6, 20), new THREE.MeshLambertMaterial({ color: 0x334155, transparent: true, opacity: 0.55 }));
-      g.add(disc);
-      const eye = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.34, 18), new THREE.MeshBasicMaterial({ color: 0xFF6A48, side: THREE.DoubleSide, transparent: true, opacity: 0.7 }));
-      eye.rotation.x = -Math.PI / 2; eye.position.y = 3.5;
+      const puffs = [];
+      for (let k = 0; k < 22; k++) {
+        const arm = k % 2, j = Math.floor(k / 2);
+        const ang = j * 0.62 + arm * Math.PI, rad = 0.16 + j * 0.085;
+        const shade = 0.2 + Math.random() * 0.12;
+        const m = new THREE.Mesh(puffGeo, new THREE.MeshLambertMaterial({ color: new THREE.Color(shade, shade + 0.03, shade + 0.06), transparent: true, opacity: 0.82, depthWrite: false }));
+        m.position.set(Math.cos(ang) * rad, 3 + Math.random() * 5, Math.sin(ang) * rad);
+        const sz = 0.2 + Math.random() * 0.14;
+        m.scale.set(sz, 7 + Math.random() * 5, sz * (0.8 + Math.random() * 0.4));
+        g.add(m); puffs.push({ m, ang, rad, j });
+      }
+      const eye = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.12, 24), new THREE.MeshBasicMaterial({ color: 0xFF6A48, side: THREE.DoubleSide, transparent: true, opacity: 0.6 }));
+      eye.rotation.x = -Math.PI / 2; eye.position.y = 1;
       g.add(eye);
       g.visible = false;
       this.groups.weather.add(g);
-      this.stormMeshes.push({ g, eye });
+      // rain: streaks falling from the cloud base to the sea
+      const rPos = new Float32Array(rainCount * 6);
+      for (let r = 0; r < rainCount; r++) {
+        const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * 0.9;
+        const x = Math.cos(a) * d, z = Math.sin(a) * d, y = Math.random() * 52;
+        rPos.set([x, y, z, x - 0.004, y - 3.2, z], r * 6);
+      }
+      const rGeo = new THREE.BufferGeometry();
+      rGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
+      const rain = new THREE.LineSegments(rGeo, new THREE.LineBasicMaterial({ color: 0xA9C8E8, transparent: true, opacity: 0.45 }));
+      rain.visible = false;
+      this.groups.weather.add(rain);
+      this.stormMeshes.push({ g, eye, puffs, rain });
     }
+    // One lightning light and bolt, moved to a random storm on each strike
+    this.lightning = new THREE.PointLight(0xCFE3FF, 0, 420, 1.6);
+    this.groups.weather.add(this.lightning);
+    this.bolt = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array(9).fill(0).map(() => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: 0xF1F7FF, transparent: true, opacity: 0.95 }));
+    this.bolt.visible = false;
+    this.groups.weather.add(this.bolt);
+    this.nextStrike = 0;
+    this.rainPoints = { visible: false }; // kept for older code paths
+  }
 
-    const rCount = 300;
-    const rPos = new Float32Array(rCount * 3);
-    for (let i = 0; i < rCount; i++) {
-      rPos[i * 3] = (Math.random() - 0.5) * 140;
-      rPos[i * 3 + 1] = Math.random() * 65;
-      rPos[i * 3 + 2] = (Math.random() - 0.5) * 140;
+  // Animates storm clouds, rain and lightning every frame
+  renderStorms(t) {
+    let active = [];
+    for (let i = 0; i < 6; i++) {
+      const st = engine.storms[i], sm = this.stormMeshes[i];
+      if (!st) { this.oceanUniforms.uStorms.value[i].set(-9999, -9999, 1, 0); sm.g.visible = false; sm.rain.visible = false; continue; }
+      this.oceanUniforms.uStorms.value[i].set(st.x - 500, st.y - 300, st.r, 1);
+      const R = st.r * 0.95;
+      sm.g.visible = true;
+      sm.g.position.set(st.x - 500, 46, st.y - 300);
+      sm.g.scale.set(R, 1, R);
+      sm.g.rotation.y = st.rot * (st.cyclone ? 1 : 0.25);
+      sm.eye.visible = st.cyclone;
+      sm.puffs.forEach((p, k) => { p.m.position.y = 3 + Math.sin(t * 0.8 + k) * 1.2; });
+      sm.rain.visible = this.layers.weather;
+      sm.rain.position.set(st.x - 500, 0, st.y - 300);
+      sm.rain.scale.set(R, 1, R);
+      const pos = sm.rain.geometry.attributes.position;
+      for (let r = 0; r < pos.count; r += 2) {
+        let y = pos.getY(r) - 2.6;
+        if (y < 3) y += 50;
+        pos.setY(r, y); pos.setY(r + 1, y - 3.2);
+      }
+      pos.needsUpdate = true;
+      active.push(st);
     }
-    const rGeo = new THREE.BufferGeometry();
-    rGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
-    this.rainPoints = new THREE.Points(rGeo, new THREE.PointsMaterial({ color: 0x93C5FD, size: 0.9, transparent: true, opacity: 0.55 }));
-    this.rainPoints.visible = false;
-    this.groups.weather.add(this.rainPoints);
+    // Lightning: short double flashes at random moments inside a random storm
+    if (active.length && this.layers.weather && t > this.nextStrike) {
+      const st = active[Math.floor(Math.random() * active.length)];
+      const a = Math.random() * Math.PI * 2, d = Math.random() * st.r * 0.6;
+      const x = st.x - 500 + Math.cos(a) * d, z = st.y - 300 + Math.sin(a) * d;
+      this.lightning.position.set(x, 40, z);
+      const pts = [];
+      let bx = x, bz = z;
+      for (let k = 0; k < 9; k++) { pts.push(new THREE.Vector3(bx, 46 - k * 5.8, bz)); bx += (Math.random() - 0.5) * 7; bz += (Math.random() - 0.5) * 7; }
+      this.bolt.geometry.setFromPoints(pts);
+      this.strikeAt = t;
+      this.nextStrike = t + 1.2 + Math.random() * 3.2;
+    }
+    const since = t - (this.strikeAt || -9);
+    const flash = since < 0.09 ? 1 : (since > 0.16 && since < 0.24 ? 0.7 : 0);
+    this.lightning.intensity = flash * 5;
+    this.bolt.visible = flash > 0 && this.layers.weather;
+  }
+
+  // Day and night follow each time zone: the sun moves with the capital's clock, the sea
+  // darkens zone by zone, islands dim at their own local night and town lights come on.
+  renderDaylight() {
+    const elev = z => Math.sin(((((engine.time.central + z + 24) % 24) - 6) / 12) * Math.PI);
+    const zs = [elev(-1), elev(0), elev(1)];
+    this.oceanUniforms.uZoneSun.value.set(zs[0], zs[1], zs[2]);
+    const h = (engine.time.central + 24) % 24;
+    const a = ((h - 6) / 12) * Math.PI;
+    const dir = new THREE.Vector3(Math.cos(a), Math.max(0.08, Math.sin(a)), 0.35).normalize();
+    this.oceanUniforms.uSunDir.value.copy(dir);
+    const day = Math.max(0, Math.min(1, (zs[1] + 0.05) / 0.35));
+    if (this.baseLight) {
+      this.sunLight.position.copy(dir).multiplyScalar(600);
+      this.sunLight.intensity = this.baseLight.sI * (0.35 + 0.65 * day);
+      this.hemiLight.intensity = this.baseLight.hI * (0.6 + 0.4 * day);
+      const warm = 1 - Math.min(1, Math.abs(zs[1] - 0.1) / 0.35);
+      this.sunLight.color.setHex(this.baseLight.sC).lerp(new THREE.Color(0xFF9A5A), warm * 0.6 * day);
+    }
+    const nightTint = new THREE.Color(0.42, 0.5, 0.78);
+    for (const isl of engine.islands) {
+      const e = elev(isl.zone);
+      const night = 1 - Math.max(0, Math.min(1, (e + 0.05) / 0.3));
+      const mat = this.islandMeshes[isl.id] && this.islandMeshes[isl.id].material;
+      if (mat) mat.color.setRGB(1, 1, 1).lerp(nightTint, night * 0.75);
+      const tl = this.townLights && this.townLights[isl.id];
+      if (tl) tl.material.opacity = night * (isl.mode === 'critical' ? 0.35 : 0.95);
+    }
+  }
+
+  buildTownLights() {
+    // Warm house and street lights on every island, visible at local night
+    this.townLights = {};
+    engine.islands.forEach((isl, idx) => {
+      const pts = [];
+      for (let k = 0; k < 400 && pts.length < 46; k++) {
+        const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * isl.radius * 0.8;
+        const x = Math.cos(a) * d, z = Math.sin(a) * d, y = this.heightAt(isl, idx, x, z);
+        if (y > 2.4) pts.push(x, y + 1.6, z);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      const p = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xFFC46B, size: 3.4, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+      p.position.set(isl.x - 500, 0, isl.y - 300);
+      this.groups.world.add(p);
+      this.townLights[isl.id] = p;
+    });
   }
 
   applyTheme(themeId) {
@@ -434,6 +593,8 @@ export class Archipelago3D {
     this.hemiLight.intensity = p.hI;
     this.sunLight.color.setHex(p.sC);
     this.sunLight.intensity = p.sI;
+    this.baseLight = { sI: p.sI, hI: p.hI, sC: p.sC };
+    this.oceanUniforms.uSky.value.setHex(p.skyH);
   }
 
   flyTo(x, z, radius, theta, phi) {
@@ -515,7 +676,7 @@ export class Archipelago3D {
       }
       // Over the map itself: zoom the camera. Over the toolbars: do nothing (no page zoom).
       if (!e.target.closest('#stage')) return;
-      this.zoomBy(Math.exp(e.deltaY * unit * (e.ctrlKey ? 0.012 : 0.0016)));
+      this.zoomAt(Math.exp(e.deltaY * unit * (e.ctrlKey ? 0.012 : 0.0016)), e.clientX, e.clientY);
     }, { passive: false });
     ['gesturestart', 'gesturechange'].forEach(t => mapWin.addEventListener(t, e => e.preventDefault()));
 
@@ -531,7 +692,7 @@ export class Archipelago3D {
       const n = tInfo(e.touches);
       if (!touches) { touches = n; return; }
       if (e.touches.length >= 2 && touches.d) {
-        this.zoomBy(touches.d / Math.max(1, n.d));
+        this.zoomAt(touches.d / Math.max(1, n.d), n.x, n.y);
         this.panBy(n.x - touches.x, n.y - touches.y);
       } else if (e.touches.length === 1 && touches.d === undefined) {
         this.goalSpherical.theta -= (n.x - touches.x) * 0.006;
@@ -558,6 +719,26 @@ export class Archipelago3D {
   }
 
   // Camera helpers used by wheel, pinch and the on-screen buttons
+  // Point on the sea (y = 0) under a screen position, or null if the ray misses the sea
+  groundPoint(cx, cy) {
+    const rect = this.canvas3d.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const ray = this.raycaster.ray;
+    if (ray.direction.y > -0.02) return null;
+    const t = -ray.origin.y / ray.direction.y;
+    return ray.origin.clone().add(ray.direction.clone().multiplyScalar(t));
+  }
+  // Zoom so that the spot under the cursor stays under the cursor
+  zoomAt(f, cx, cy) {
+    const before = this.goalSpherical.radius;
+    this.zoomBy(f);
+    const k = 1 - this.goalSpherical.radius / before;
+    const p = cx === undefined ? null : this.groundPoint(cx, cy);
+    if (!p || this.follow) return;
+    this.camGoalTarget.x = Math.max(-480, Math.min(480, this.camGoalTarget.x + (p.x - this.camGoalTarget.x) * k));
+    this.camGoalTarget.z = Math.max(-320, Math.min(320, this.camGoalTarget.z + (p.z - this.camGoalTarget.z) * k));
+  }
   zoomBy(f) { this.goalSpherical.radius = Math.max(60, Math.min(1100, this.goalSpherical.radius * f)); }
   panBy(dx, dy) {
     const k = this.spherical.radius / 700, th = this.spherical.theta;
@@ -677,35 +858,8 @@ export class Archipelago3D {
 
     // Ocean & Storms uniforms
     this.oceanUniforms.uTime.value = t;
-    for (let i = 0; i < 6; i++) {
-      const st = engine.storms[i];
-      if (st) {
-        this.oceanUniforms.uStorms.value[i].set(st.x - 500, st.y - 300, st.r, 1);
-        this.stormMeshes[i].g.visible = true;
-        this.stormMeshes[i].g.position.set(st.x - 500, 56, st.y - 300);
-        this.stormMeshes[i].g.scale.set(st.r * 0.78, 1, st.r * 0.78);
-        this.stormMeshes[i].g.rotation.y = st.rot;
-        this.stormMeshes[i].eye.visible = st.cyclone;
-      } else {
-        this.oceanUniforms.uStorms.value[i].set(-9999, -9999, 1, 0);
-        this.stormMeshes[i].g.visible = false;
-      }
-    }
-
-    // Falling rain particles under first storm
-    if (engine.storms.length > 0 && this.layers.weather) {
-      this.rainPoints.visible = true;
-      this.rainPoints.position.set(engine.storms[0].x - 500, 0, engine.storms[0].y - 300);
-      const pos = this.rainPoints.geometry.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        let y = pos.getY(i) - 1.4;
-        if (y < 0) y = 55;
-        pos.setY(i, y);
-      }
-      pos.needsUpdate = true;
-    } else {
-      this.rainPoints.visible = false;
-    }
+    this.renderStorms(t);
+    this.renderDaylight();
 
     // Islands telemetry bars
     for (const isl of engine.islands) {
@@ -906,6 +1060,21 @@ export class Archipelago3D {
         ? `${isl.name} (${Math.round(isl.battery)}%⚡ ${Math.round(isl.water)}%💧)${isl.linked ? '' : ' · independent'}`
         : (isl.linked ? isl.name : `${isl.name} · independent mode`);
     });
+    // Time-zone banners along the northern edge of the map: local time, day or night
+    if (!this.zoneEls) {
+      this.zoneEls = [[-1, 'West', -330], [0, 'Capital', -10], [1, 'East', 320]].map(([z, n, x]) => {
+        const el = document.createElement('div'); el.className = 'zone-label'; container.appendChild(el); return { z, n, x, el };
+      });
+    }
+    for (const zl of this.zoneEls) {
+      if (!place(zl.el, new THREE.Vector3(zl.x, 2, -265).project(this.camera))) continue;
+      const h = (engine.time.central + zl.z + 24) % 24;
+      const e = Math.sin(((h - 6) / 12) * Math.PI);
+      const phase = e > 0.25 ? 'Day' : e > -0.05 ? (h < 12 ? 'Sunrise' : 'Sunset') : 'Night';
+      zl.el.style.opacity = '1';
+      zl.el.className = 'zone-label ' + phase.toLowerCase();
+      zl.el.textContent = `${phase === 'Night' ? '☾' : '☀'} ${zl.n} · UTC${zl.z > 0 ? '+1' : zl.z < 0 ? '−1' : '+0'} · ${engine.formatClock(zl.z)} · ${phase}`;
+    }
     // Ferry cargo labels, island queue counters and delivery pop-ups
     if (!this.extraLabels) {
       this.extraLabels = {};
