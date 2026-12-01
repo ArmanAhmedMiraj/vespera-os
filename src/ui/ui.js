@@ -342,7 +342,8 @@ export class VesperaUI {
       if (!t || !el.contains(t)) return;
       const d = t.dataset;
       const arg = d.arg;
-      if (d.sub) { this.sub[this.activeMod] = d.sub; el.scrollTop = 0; }
+      if (d.lsel !== undefined) { this.layerSel = Number(d.lsel); }
+      else if (d.sub) { this.sub[this.activeMod] = d.sub; el.scrollTop = 0; }
       else if (d.jumpSub) { this.sub[this.activeMod] = d.jumpSub; el.scrollTop = 0; }
       else if (d.jump) { this.openModule(d.jump); return; }
       else if (d.fly) { this.stage.flyToIsland(d.fly); this.selectIsland(d.fly); return; }

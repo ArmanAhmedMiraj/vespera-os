@@ -217,15 +217,17 @@ function layers(ui, sub) {
     ['Services that need no internet', 'IDs are checked with a key already on the island; payments are signed offline and settle later.', `${engine.brine.offlineSigned} payments signed offline`, false, [['offlineid', 'Offline ID'], ['doublespend', 'Offline payments']]],
     ['Backup channels for warnings', 'App push → SMS → HF radio → rescue boat: each needs less infrastructure than the one before.', `Ladder ${ladder}`, engine.sentinel.ladder.some(l => l.state !== 'standby'), [['overdue', 'Show me']]]
   ];
-  return `<div class="layer-stack">${L.map(([t, , , active], i) => `<div class="ls-row ${active ? 'active' : ''}" style="width:${100 - i * 6}%"><span>${i + 1}</span>${t}</div>`).join('')}</div>
-    <p class="psec-note">Highlighted layers are working right now. Press <b>Show me</b> for a guided demo of any layer.</p>
-    ${L.map(([t, d, live, active, demos], i) => `
-      <div class="layer-card ${active ? 'active' : ''}">
-        <div class="lc-top"><span><span class="lc-n">LAYER ${i + 1}</span><div class="lc-t">${t}</div></span><span class="stag live">● ${active ? 'ACTIVE' : 'READY'}</span></div>
-        <div class="lc-d">${d}</div>
-        <div class="lc-live">${live}</div>
-        ${demoButtons(demos)}
-      </div>`).join('')}`;
+  const sel = Math.min(6, Math.max(0, ui.layerSel || 0));
+  const [t, d, live, active, demos] = L[sel];
+  return `<div class="layer-stack" role="tablist" aria-label="Seven layers">${L.map(([lt, , , la], i) => `<button role="tab" class="ls-row ${la ? 'active' : ''} ${i === sel ? 'sel' : ''}" data-lsel="${i}" style="width:${100 - i * 6}%"><span>${i + 1}</span>${lt}${la ? '<em>● working now</em>' : ''}</button>`).join('')}</div>
+    <p class="psec-note">Click any layer to see what it does, its live status and a demo. Layers marked <b>● working now</b> are active on the map at this moment.</p>
+    <div class="layer-card big ${active ? 'active' : ''}">
+      <div class="lc-top"><span><span class="lc-n">LAYER ${sel + 1} OF 7</span><div class="lc-t">${t}</div></span><span class="stag live">● ${active ? 'WORKING NOW' : 'READY'}</span></div>
+      <div class="lc-d">${d}</div>
+      <div class="lc-live"><b>Live:</b> ${live}</div>
+      ${demoButtons(demos)}
+      <div class="lc-nav"><button class="link-btn" data-lsel="${(sel + 6) % 7}">← Layer ${((sel + 6) % 7) + 1}</button><button class="link-btn" data-lsel="${(sel + 1) % 7}">Layer ${((sel + 1) % 7) + 1} →</button></div>
+    </div>`;
 }
 
 // ---------------------------------------------------------------- Network (Tideline)

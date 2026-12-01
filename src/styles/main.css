@@ -1076,3 +1076,16 @@ html, body { overscroll-behavior: none; }
 .ch-actions .act-btn { flex: 0 0 auto; padding: 0 22px; }
 .stage.story .toast-stack .toast:nth-child(n+3) { display: none; }
 .stage.story .toast-stack { width: min(300px, calc(100cqw - 24px)); }
+
+/* Resilience: every layer row is a button that opens its card */
+.layer-stack .ls-row { min-height: 44px; padding: 8px 14px; border-radius: 10px; font-size: 14px; cursor: pointer; transition: background .15s, border-color .15s, color .15s, transform .1s; }
+.layer-stack .ls-row:hover { color: var(--ink); border-color: var(--edge-strong); background: var(--panel-2); }
+.layer-stack .ls-row:active { transform: scale(.99); }
+.layer-stack .ls-row.sel { color: var(--ink); background: var(--panel-2); border-color: var(--hub); box-shadow: 0 0 0 2px var(--hub) inset; }
+.layer-stack .ls-row em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--ok); margin-left: 6px; }
+.layer-card.big { margin-top: 14px; padding: 20px 22px; gap: 12px; border-radius: 16px; border-left: 5px solid var(--hub); }
+.layer-card.big .lc-t { font-size: 19px; margin-top: 4px; }
+.layer-card.big .lc-d { font-size: 14.5px; line-height: 1.5; color: var(--ink); }
+.layer-card.big .lc-live { font-size: 13px; padding: 8px 12px; border-radius: 9px; background: var(--surface-sub); }
+.layer-card.big .btn-row .act-btn { min-height: 40px; font-size: 13px; }
+.lc-nav { display: flex; justify-content: space-between; border-top: 1px solid var(--edge); padding-top: 10px; }
