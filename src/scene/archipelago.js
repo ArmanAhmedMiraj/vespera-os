@@ -44,7 +44,8 @@ export class Archipelago3D {
     try {
       if (typeof THREE === 'undefined') throw new Error('THREE not loaded');
       this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas3d, antialias: true, powerPreference: 'high-performance' });
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+      this.renderer.setPixelRatio(this.pixelRatio);
       this.scene = new THREE.Scene();
       this.scene.fog = new THREE.FogExp2(0x101C2B, 0.00055);
 
@@ -127,21 +128,24 @@ export class Archipelago3D {
     // the local time zone: sun glint by day, dark water and moonlight by night.
     const WAVES = `
       float sf(vec2 p){ float s=0.0; for(int i=0;i<6;i++){ if(uStorms[i].w>0.1){ s=max(s, 1.0-smoothstep(uStorms[i].z*0.25, uStorms[i].z*1.35, length(p-uStorms[i].xy))); } } return s; }
-      float wave(vec2 p, vec2 d, float f, float sp, float a){ return a*sin(dot(p,d)*f + uTime*sp); }
-      float H(vec2 p, float s){
-        float amp = 1.0 + s*2.6;
-        return amp*( wave(p, vec2(0.86,0.5), 0.022, 1.1, 1.0) + wave(p, vec2(-0.4,0.92), 0.031, 1.35, 0.6)
-          + wave(p, vec2(0.2,-0.98), 0.055, 1.9, 0.32) + wave(p, vec2(-0.93,-0.36), 0.083, 2.4, 0.18) + wave(p, vec2(0.66,-0.75), 0.13, 3.1, 0.09) );
+      // adds one wave train: x = height, yz = slope (d/dx, d/dz)
+      void W(inout vec3 acc, vec2 p, vec2 d, float f, float sp, float a){ float ph = dot(p,d)*f + uTime*sp; acc.x += a*sin(ph); acc.yz += a*f*cos(ph)*d; }
+      vec3 waves(vec2 p, float s){
+        vec3 acc = vec3(0.0);
+        W(acc, p, vec2(0.86,0.5), 0.022, 1.1, 1.0); W(acc, p, vec2(-0.4,0.92), 0.031, 1.35, 0.6);
+        W(acc, p, vec2(0.2,-0.98), 0.055, 1.9, 0.32); W(acc, p, vec2(-0.93,-0.36), 0.083, 2.4, 0.18); W(acc, p, vec2(0.66,-0.75), 0.13, 3.1, 0.09);
+        return acc * (1.0 + s*2.6);
       }`;
     const oceanMat = new THREE.ShaderMaterial({
       uniforms: this.oceanUniforms,
       vertexShader: `
-        uniform float uTime; uniform vec4 uStorms[6]; varying vec3 vWP; varying float vS;
+        uniform float uTime; uniform vec4 uStorms[6]; varying vec3 vWP; varying float vS; varying vec3 vWave;
         ${WAVES}
         void main(){
           vec4 wp = modelMatrix * vec4(position, 1.0);
           float s = sf(wp.xz); vS = s;
-          wp.y += H(wp.xz, s);
+          vec3 w = waves(wp.xz, s); vWave = w;
+          wp.y += w.x;
           vWP = wp.xyz;
           gl_Position = projectionMatrix * viewMatrix * wp;
         }`,
@@ -149,15 +153,12 @@ export class Archipelago3D {
         uniform float uTime; uniform vec3 uIslands[8]; uniform vec4 uStorms[6];
         uniform vec3 uDeep; uniform vec3 uMid; uniform vec3 uShallow; uniform vec3 uReflect; uniform vec3 uFog;
         uniform vec3 uSunDir; uniform vec3 uZoneSun; uniform vec3 uSky;
-        varying vec3 vWP; varying float vS;
-        ${WAVES}
+        varying vec3 vWP; varying float vS; varying vec3 vWave;
         void main(){
           vec2 p = vWP.xz;
-          float e = 1.2;
-          float h0 = H(p, vS);
-          float ripple = sin(p.x*0.42+uTime*3.7)*sin(p.y*0.37-uTime*3.1)*0.18 + sin(p.x*0.9-p.y*0.7+uTime*5.0)*0.08;
-          vec3 N = normalize(vec3(-(H(p+vec2(e,0.0),vS)-h0)/e - cos(p.x*0.42)*0.06, 1.0, -(H(p+vec2(0.0,e),vS)-h0)/e - cos(p.y*0.37)*0.06));
-          N = normalize(N + vec3(ripple*0.35, 0.0, ripple*0.3));
+          float h0 = vWave.x;
+          float ripple = sin(p.x*0.42+uTime*3.7)*sin(p.y*0.37-uTime*3.1)*0.18;
+          vec3 N = normalize(vec3(-vWave.y + ripple*0.3, 1.0, -vWave.z + ripple*0.25));
           vec3 V = normalize(cameraPosition - vWP);
 
           // Local sun for this part of the sea: West (UTC-1) | Capital | East (UTC+1)
@@ -202,7 +203,7 @@ export class Archipelago3D {
           gl_FragColor = vec4(mix(col, uFog * mix(0.35, 1.0, day), fog), 1.0);
         }`
     });
-    this.oceanMesh = new THREE.Mesh(new THREE.PlaneGeometry(3400, 2400, 240, 170), oceanMat);
+    this.oceanMesh = new THREE.Mesh(new THREE.PlaneGeometry(3400, 2400, 150, 106), oceanMat);
     this.oceanMesh.rotation.x = -Math.PI / 2;
     this.groups.world.add(this.oceanMesh);
   }
@@ -530,7 +531,7 @@ export class Archipelago3D {
     this.oceanUniforms.uZoneSun.value.set(zs[0], zs[1], zs[2]);
     const h = (engine.time.central + 24) % 24;
     const a = ((h - 6) / 12) * Math.PI;
-    const dir = new THREE.Vector3(Math.cos(a), Math.max(0.08, Math.sin(a)), 0.35).normalize();
+    const dir = (this._sunDir || (this._sunDir = new THREE.Vector3())).set(Math.cos(a), Math.max(0.08, Math.sin(a)), 0.35).normalize();
     this.oceanUniforms.uSunDir.value.copy(dir);
     const day = Math.max(0, Math.min(1, (zs[1] + 0.05) / 0.35));
     if (this.baseLight) {
@@ -538,9 +539,9 @@ export class Archipelago3D {
       this.sunLight.intensity = this.baseLight.sI * (0.35 + 0.65 * day);
       this.hemiLight.intensity = this.baseLight.hI * (0.6 + 0.4 * day);
       const warm = 1 - Math.min(1, Math.abs(zs[1] - 0.1) / 0.35);
-      this.sunLight.color.setHex(this.baseLight.sC).lerp(new THREE.Color(0xFF9A5A), warm * 0.6 * day);
+      this.sunLight.color.setHex(this.baseLight.sC).lerp(this._dusk || (this._dusk = new THREE.Color(0xFF9A5A)), warm * 0.6 * day);
     }
-    const nightTint = new THREE.Color(0.42, 0.5, 0.78);
+    const nightTint = this._night || (this._night = new THREE.Color(0.42, 0.5, 0.78));
     for (const isl of engine.islands) {
       const e = elev(isl.zone);
       const night = 1 - Math.max(0, Math.min(1, (e + 0.05) / 0.3));
@@ -643,15 +644,16 @@ export class Archipelago3D {
     window.addEventListener('mousemove', e => {
       if (this.dragging) {
         const dx = e.clientX - this.lastMouse.x, dy = e.clientY - this.lastMouse.y;
-        this.goalSpherical.theta -= dx * 0.006;
-        this.goalSpherical.phi = Math.max(0.32, Math.min(1.25, this.goalSpherical.phi - dy * 0.005));
+        this.goalSpherical.theta -= dx * 0.0075;
+        this.goalSpherical.phi = Math.max(0.32, Math.min(1.25, this.goalSpherical.phi - dy * 0.006));
         this.lastMouse = { x: e.clientX, y: e.clientY };
       } else if (this.panning) {
         const dx = e.clientX - this.lastMouse.x, dy = e.clientY - this.lastMouse.y;
         this.panBy(dx, dy);
         this.lastMouse = { x: e.clientX, y: e.clientY };
       } else if (e.target === this.canvas3d) {
-        this.handleHover(e);
+        const tNow = performance.now();
+        if (tNow - (this.lastHover || 0) > 60) { this.lastHover = tNow; this.handleHover(e); }
       }
     });
     window.addEventListener('mouseup', e => {
@@ -834,12 +836,24 @@ export class Archipelago3D {
       if (fo) { this.camGoalTarget.x = fo.ship.position.x; this.camGoalTarget.z = fo.ship.position.z; }
     }
 
-    // Smooth camera interpolation
-    this.camTarget.x += (this.camGoalTarget.x - this.camTarget.x) * 0.08;
-    this.camTarget.z += (this.camGoalTarget.z - this.camTarget.z) * 0.08;
-    this.spherical.radius += (this.goalSpherical.radius - this.spherical.radius) * 0.08;
-    this.spherical.theta += (this.goalSpherical.theta - this.spherical.theta) * 0.08;
-    this.spherical.phi += (this.goalSpherical.phi - this.spherical.phi) * 0.08;
+    // Camera easing that does not depend on the frame rate. While the person is dragging,
+    // rotation and panning follow the mouse almost directly, so the map never feels laggy.
+    const now = performance.now();
+    const dt = Math.min(0.1, ((now - (this.lastFrame || now)) / 1000) || 0.016);
+    this.lastFrame = now;
+    const ease = r => 1 - Math.pow(1 - r, dt * 60);
+    const kMove = ease(this.panning ? 0.55 : 0.14), kRot = ease(this.dragging ? 0.6 : 0.14), kZoom = ease(0.2);
+    this.camTarget.x += (this.camGoalTarget.x - this.camTarget.x) * kMove;
+    this.camTarget.z += (this.camGoalTarget.z - this.camTarget.z) * kMove;
+    this.spherical.radius += (this.goalSpherical.radius - this.spherical.radius) * kZoom;
+    this.spherical.theta += (this.goalSpherical.theta - this.spherical.theta) * kRot;
+    this.spherical.phi += (this.goalSpherical.phi - this.spherical.phi) * kRot;
+    // Automatic quality: if frames are slow for a few seconds, render at a lower resolution
+    this.ftSum = (this.ftSum || 0) + dt; this.ftN = (this.ftN || 0) + 1;
+    if (this.ftSum > 3) {
+      const avg = this.ftSum / this.ftN; this.ftSum = 0; this.ftN = 0;
+      if (avg > 0.028 && this.pixelRatio > 0.75) { this.pixelRatio = Math.max(0.75, this.pixelRatio - 0.25); this.renderer.setPixelRatio(this.pixelRatio); this.resize(); }
+    }
 
     const r = this.spherical.radius, th = this.spherical.theta, ph = this.spherical.phi;
     this.camera.position.set(
