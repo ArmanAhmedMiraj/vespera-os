@@ -171,7 +171,7 @@ export class VesperaEngine {
     // Autopilot: the OS detects problems and acts on its own (ships batteries and water,
     // sends ferries to collect stranded messages, broadcasts alerts by HF radio).
     this.autopilotOn = true;
-    this.stats = { hf: 0, batteryBanks: 0, waterRuns: 0, reroutes: 0, rescues: 0, forgeries: 0, ferryPayments: 0, trades: 0 };
+    this.stats = { saltSeals: 0, saltSaved: 0, medDeliveries: 0, hf: 0, batteryBanks: 0, waterRuns: 0, reroutes: 0, rescues: 0, forgeries: 0, ferryPayments: 0, trades: 0 };
     this.responses = [];
     this.respSeq = 0;
     this.apAcc = 0;
@@ -403,7 +403,7 @@ export class VesperaEngine {
       if (tr.hop >= tr.path.length - 1) {
         tr.status = 'delivered';
         tr.deliveredAt = performance.now();
-        this.tracesDelivered++;
+        this.tracesDelivered++; if (this.trace && this.trace.sea) this.stats.medDeliveries++;
         const secs = ((tr.deliveredAt - tr.startedAt) / 1000).toFixed(1);
         this.traceEvent(`Delivered to ${this.getIsland(tr.to).name} hub · ${tr.path.length - 1} hops · ${secs} s${tr.reroutes ? ` · rerouted ${tr.reroutes}×` : ''}`, 'up');
         this.emit('tideline', 'nation', `${tr.what} delivered to ${this.getIsland(tr.to).name} hub — received`, tr.to, { level: 'major', icon: '✅' });
@@ -792,6 +792,20 @@ export class VesperaEngine {
         if (first) this.emit('sentinel', 'nation', `Autopilot: ${isl.name} is cut off, so emergency alerts now go out by HF radio broadcast`, isl.id, { level: 'major', icon: '📻' });
         this.addPop(isl.id, `📻 HF broadcast: ${n} alert${n > 1 ? 's' : ''} sent`, '#FF6A48');
       } else if (isl.linked) this.finishResponse(hk, 'Radio network back: alerts use normal links again');
+
+      // 5. Monsoon humidity dissolving the salt reserve: switch on the vault dehumidifiers
+      const sk = 'salt-' + isl.id;
+      if (isl.hasSalt && isl.humidity > 72 && !isl.dehumsOn) {
+        isl.wetT = (isl.wetT || 0) + 1;
+        if (isl.wetT >= 5 && isl.mode !== 'critical') {
+          isl.dehumsOn = true; isl.wetT = 0; this.stats.saltSeals++;
+          const r = this.respond(sk, isl, '🧂', `${isl.name} salt vault: humidity ${Math.round(isl.humidity)}% is dissolving the reserve`);
+          this.respStep(r, `Vault dehumidifiers switched on at ${isl.name}: humidity drops below the 72% danger line and the salt stops dissolving`);
+          r.status = 'done';
+          this.emit('brine', 'nation', `Autopilot: ${isl.name} salt vault sealed against monsoon humidity`, isl.id, { level: 'major', icon: '🧂' });
+          this.addPop(isl.id, '🧂 Salt vault sealed', '#EEF3EC');
+        }
+      } else isl.wetT = 0;
 
       // 4. Cut off with messages piling up: keep sending ferries to collect them until the radio is back
       const dk = 'data-' + isl.id;

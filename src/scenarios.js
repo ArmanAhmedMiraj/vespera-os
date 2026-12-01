@@ -177,7 +177,21 @@ export const STORY = [
     { title: 'One country, three clocks', body: 'West is one hour behind the capital, East is one hour ahead. Look at the three clocks in the top bar.', mod: 'story', cam: NATION, dur: 6000, run: () => { calm(); engine.time.central = 5.2; } },
     { title: 'Sunrise reaches the east first', body: 'Time speeds up. Solar power on each island follows its own local sun, so eastern islands start charging an hour before the west.', mod: 'story', cam: NATION, dur: 9000, run: () => { engine.act('speed.set', 12); } },
     { title: 'Everything uses local time', body: 'Battery forecasts, alerts and payment receipts all carry the island\'s local time, so nobody is confused across zones.', mod: 'story', cam: NATION, run: () => { engine.act('speed.set', 1); } }
+  ]},
+  { id: 'st-health', chapter: 8, name: '8 · Medical emergency', desc: 'Health data first; supplies by the safe sea route', color: 'var(--ok)', steps: [
+    { title: 'Only one island has a hospital', body: 'Tamsin runs the national hospital. Every other island has a clinic, so serious cases need records, doctors and medicine moved fast between islands.', mod: 'story', cam: cam('tamsin', 320), dur: 6000, run: () => { calm(); } },
+    { title: 'A patient on Velo needs surgery', body: 'Velo\'s clinic sends the patient\'s health record to Tamsin. Health records are priority P1: they overtake payments and ordinary messages in every queue.', mod: 'story', cam: NATION, run: () => { engine.act('trace.send', { kind: 'message', from: 'velo', to: 'tamsin' }); }, until: () => engine.trace && engine.trace.status === 'delivered' },
+    { title: 'A squall closes the direct sea lane', body: 'Tamsin must ship blood and medicine to Velo, but a squall sits on the Tamsin to Neris lane. That lane turns red: closed.', mod: 'story', cam: [200, 120, 520], dur: 6000, run: () => { engine.act('storm.paint', { x: 660, y: 395, r: 55, vx: 0, vy: 0 }); } },
+    { title: 'The supply ship takes the safe route', body: 'The OS plans the ship over open lanes only: Tamsin → Calder → Neris → Velo. Follow the orange ship and the gold route.', mod: 'story', cam: [200, 40, 560], run: () => { engine.act('speed.set', 2); engine.act('trace.send', { kind: 'supplies', from: 'tamsin', to: 'velo' }); }, until: () => engine.trace && engine.trace.status === 'delivered' },
+    { title: 'Medicine delivered safely', body: 'The supplies reach Velo without crossing the storm. The patient is stabilised and transferred when the sea is calm.', mod: 'story', cam: cam('velo', 280), run: () => { engine.act('speed.set', 1); engine.act('storm.clear'); } }
+  ]},
+  { id: 'st-salt', chapter: 9, name: '9 · Salt money melts', desc: 'Monsoon humidity vs the salt reserve', color: 'var(--salt)', steps: [
+    { title: 'The money is backed by real salt', body: 'Saltmere, Brackwater and Calder keep the national salt reserve. One tonne backs one thousand SALT, so the reserve must be protected.', mod: 'story', cam: [-250, 60, 480], dur: 6000, run: () => { calm(); for (const i of engine.islands) if (i.hasSalt) { i.dehumsOn = false; i.saltTonnes = Math.max(i.saltTonnes, 300); } } },
+    { title: 'Monsoon air reaches 82% humidity', body: 'Salt starts to dissolve above 72% humidity. Watch the backing number in the card fall as the vaults lose salt.', mod: 'story', cam: [-250, 60, 480], dur: 8000, run: () => { engine.time.season = 'monsoon'; engine.act('speed.set', 4); } },
+    { title: 'The OS seals the vaults by itself', body: 'After a few seconds of damp air, the autopilot switches on the vault dehumidifiers. Humidity inside drops below the danger line and the salt is safe.', mod: 'story', cam: [-250, 60, 480], run: () => {}, until: () => engine.islands.filter(i => i.hasSalt).every(i => i.dehumsOn) },
+    { title: 'Money stays trustworthy', body: 'The reserve stops shrinking, so every SALT coin stays backed. When the dry season returns, the salt ponds refill the vaults.', mod: 'story', cam: NATION, run: () => { engine.act('speed.set', 1); engine.time.season = 'dry'; } }
   ]}
 ];
+
 
 SCENARIOS.push(...STORY);

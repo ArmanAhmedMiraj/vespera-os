@@ -2,6 +2,9 @@
 import { engine } from '../engine/engine.js';
 
 export function updateTopBar() {
+  // Keep the season and speed keys in step with the simulation (demos change them too)
+  document.querySelectorAll('[data-season]').forEach(b => b.classList.toggle('active', b.dataset.season === engine.time.season));
+  document.querySelectorAll('[data-speed]').forEach(b => b.classList.toggle('active', Number(b.dataset.speed) === engine.time.speed));
   const setClock = (id, icon, offset) => {
     document.getElementById(id).textContent = engine.formatClock(offset);
     const h = (engine.time.central + offset + 24) % 24;

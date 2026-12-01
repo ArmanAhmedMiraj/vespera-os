@@ -30,8 +30,8 @@ Vespera is a new island nation with no legacy infrastructure. Its brief gives it
 - **System map:** the live event bus between modules, with event counts.
 - **Two themes:** Dark (Abyssal) and Light (Alabaster), one toggle in the top bar.
 - **Look and feel:** a harbour-master's chart-table console. Panels are deep-ocean glass with brass edges over faint depth-contour lines; every button is a raised 3D console key that presses in when clicked, and active controls light up in sea-glass. Two themes (dark Abyssal, light Alabaster); type set in Bricolage Grotesque and Instrument Sans.
-- **Tide, the on-screen guide:** a small floating sea-drop robot greets people when the app opens and offers a one-minute tour. It flies to each part of the screen, highlights it with a spotlight, explains it in a speech bubble and reads it aloud (browser speech synthesis, works offline, can be muted). During every demo it sits beside the caption and narrates each step, and the demo waits for it to finish speaking. Click Tide in the corner to replay the tour.
-- **Story (start here):** the app opens on the seven problems of Vespera, one card each: what goes wrong, what VESPERA OS does, a simple picture, live numbers that prove it is working right now, and a ▶ Show me button that plays the example on the 3D map with step-by-step captions:
+- **Tide, the on-screen guide:** a small floating sea-drop robot greets people when the app opens and offers a one-minute tour. It flies to each part of the screen, highlights it with a spotlight, explains it in a speech bubble and reads it aloud (browser speech synthesis, works offline, can be muted). During every demo it sits beside the caption and narrates each step, and the demo waits for it to finish speaking. Click Tide in the corner to replay the tour. Every system also has an "Explain with Tide" button: Tide walks through that system part by part (for example how a payment is signed, waits, rides a ferry and settles; or how an ID is checked offline and a forgery is caught).
+- **Story (start here):** the app opens on the nine problems of Vespera, one card each: what goes wrong, what VESPERA OS does, a simple picture, live numbers that prove it is working right now, and a ▶ Show me button that plays the example on the 3D map with step-by-step captions:
   1. The internet is unreliable: islands run alone, messages re-route, wait safely, travel by ferry; alerts go by HF radio.
   2. Electricity is limited: load shedding, automatic backup generator, battery bank delivered by ferry.
   3. Drinking water can run out: a ferry brings water before taps run dry.
@@ -39,6 +39,8 @@ Vespera is a new island nation with no legacy infrastructure. Its brief gives it
   5. Trade must work without internet: salt-backed SALT money, payments signed offline that settle later (by radio or ferry), double-spending caught.
   6. Proving who you are offline: ID checked by digital signature in about 2 ms; forgeries rejected.
   7. Three time zones: every island runs on its own local clock and sun.
+  8. Medical emergencies across the sea: health records travel as priority P1; medical supply ships take open sea lanes only.
+  9. Monsoon damp can melt the money: vault humidity is watched and dehumidifiers switch on automatically above 72%.
 - **Autopilot (the OS acts on its own):** every second the OS checks each island and responds without an operator:
   - Battery critical: sheds non-essential loads, starts the hub's backup generator, and sends the nearest free ferry to collect a battery bank from the healthiest island and deliver it.
   - Water low: sends a ferry to fill water tanks at the island with the most water and deliver them.

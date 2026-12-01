@@ -333,6 +333,7 @@ export class VesperaUI {
           <div><div class="mod-title">${mod.name} <span class="mod-brand">${mod.brand}</span></div><div class="mod-purpose">${what}</div></div>
         </div>
         <p class="mod-why"><b>Why it matters:</b> ${why}</p>
+        <button class="tide-explain" data-tide="${mod.id}"><span class="te-face">◕‿◕</span>Explain ${mod.name} with Tide</button>
       </div>
       <div class="subtabs" role="tablist">${tabs.map(([k, label]) => `<button role="tab" data-sub="${k}" class="${k === sub ? 'on' : ''}" style="--mc:${mod.color}">${label}</button>`).join('')}</div>
       <div class="mod-body">${renderModule(this, mod.id, sub)}</div>`);
@@ -347,7 +348,8 @@ export class VesperaUI {
       if (!t || !el.contains(t)) return;
       const d = t.dataset;
       const arg = d.arg;
-      if (d.lsel !== undefined) { this.layerSel = Number(d.lsel); }
+      if (d.tide) { if (this.guide) this.guide.tourModule(d.tide); return; }
+      else if (d.lsel !== undefined) { this.layerSel = Number(d.lsel); }
       else if (d.sub) { this.sub[this.activeMod] = d.sub; el.scrollTop = 0; }
       else if (d.jumpSub) { this.sub[this.activeMod] = d.jumpSub; el.scrollTop = 0; }
       else if (d.jump) { this.openModule(d.jump); return; }

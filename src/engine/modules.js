@@ -1,6 +1,6 @@
 // The modules shown in the dock (Story first: the guided overview): id, label, colour token, purpose and icon.
 export const MODULES = [
-  { id: 'story',    name: 'Story', brand: 'Start here', color: 'var(--accent)', purpose: 'The seven problems of Vespera and how the OS solves each one',
+  { id: 'story',    name: 'Story', brand: 'Start here', color: 'var(--accent)', purpose: 'The nine problems of Vespera and how the OS solves each one',
     icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5z"/><path d="M4 19a2 2 0 0 1 2-2h13M9 7h6M9 11h4"/></svg>' },
   { id: 'nation',   name: 'Overview', brand: 'National overview',   color: 'var(--accent)', purpose: 'Archipelago-wide health matrix & live event log',
     icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>' },

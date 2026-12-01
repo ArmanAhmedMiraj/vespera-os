@@ -16,7 +16,7 @@ const avg = f => engine.islands.reduce((s, i) => s + f(i), 0) / engine.islands.l
 const modeCol = m => m === 'critical' ? '#FF6A48' : m === 'saver' ? '#F59E0B' : '#F3C25A';
 
 export const SUBTABS = {
-  story: [['chapters', 'The 7 problems']],
+  story: [['chapters', 'The 9 problems']],
   nation: [['status', 'Live status'], ['systems', 'Systems'], ['log', 'Event log'], ['start', 'Start here']],
   layers: [['layers', 'Seven layers'], ['how', 'How it works']],
   tideline: [['live', 'Live network'], ['queues', 'Queues & ferries'], ['try', 'Try it'], ['how', 'How it works']],
@@ -29,7 +29,7 @@ export const SUBTABS = {
 };
 
 export const INTRO = {
-  story: ['The control room of an island nation where internet, power and sea travel all fail.', 'Vespera has seven hard problems. Each card below shows the problem, what VESPERA OS does about it, live numbers proving it is working right now, and a ▶ Show me button that plays it on the map.'],
+  story: ['The control room of an island nation where internet, power and sea travel all fail.', 'Vespera has nine hard problems. Each card below shows the problem, what VESPERA OS does about it, live numbers proving it is working right now, and a ▶ Show me button that plays it on the map.'],
   nation: ['The whole country on one screen.', 'See at a glance which islands are healthy, which are cut off, and what every system is doing right now.'],
   layers: ['Seven ways VESPERA OS keeps working when the internet does not.', 'Unreliable connectivity is Vespera\'s biggest problem. Each layer below answers it differently, and each can be demonstrated on the map.'],
   tideline: ['Moves messages, health records, payments and alerts between islands, even when links fail.', 'Every other service rides on this network. When radio links break, Tideline reroutes, queues or sends data by ferry.'],
@@ -67,6 +67,12 @@ const ART = {
   6: () => `<rect x="14" y="18" width="80" height="52" rx="7" class="a-box"/><circle cx="34" cy="40" r="9" class="a-isl"/><line x1="50" y1="34" x2="84" y2="34" class="a-line"/><line x1="50" y1="46" x2="78" y2="46" class="a-line"/>
     ${T(54, 88, '✓ valid · 2 ms · offline', 'class="a-t ok"')}<rect x="140" y="18" width="80" height="52" rx="7" class="a-box bad"/><circle cx="160" cy="40" r="9" class="a-isl"/><line x1="176" y1="34" x2="210" y2="34" class="a-line"/>
     ${T(180, 88, '✕ forged licence', 'class="a-t bad"')}`,
+  8: () => `<line x1="40" y1="70" x2="200" y2="70" class="a-bad"/><path d="M40 70 Q90 10 140 30 Q180 40 200 70" class="a-good"/>
+    <circle cx="40" cy="70" r="13" class="a-isl"/>${T(40, 75, '✚', 'class="a-t ok"')}${T(40, 98, 'Tamsin hospital', 'class="a-t"')}<circle cx="200" cy="70" r="11" class="a-isl"/>${T(200, 98, 'Velo', 'class="a-t"')}
+    <path d="M104 62 q0 -10 12 -10 q4 -8 14 -3 q10 -2 12 8 q8 3 2 10 h-36 q-8 0 -4 -5z" class="a-cloud"/>${T(122, 88, 'lane closed', 'class="a-t bad"')}${T(140, 22, '⛴ safe route', 'class="a-t gold"')}`,
+  9: () => [['Saltmere', 44], ['Brackwater', 120], ['Calder', 196]].map(([n, x]) => {
+    const I = engine.islands.find(i => i.name === n); const h = Math.min(54, I.saltTonnes / 14);
+    return `<rect x="${x - 26}" y="18" width="52" height="60" rx="6" class="a-box"/><rect x="${x - 22}" y="${74 - h}" width="44" height="${h}" rx="3" class="a-salt"/>${T(x, 92, n, 'class="a-t"')}${T(x, 104, I.dehumsOn ? '🌀 sealed' : I.humidity > 72 ? '💧 dissolving' : 'dry', `class="a-t ${I.dehumsOn ? 'ok' : I.humidity > 72 ? 'bad' : ''}"`)}`; }).join(''),
   7: () => [['West', -1, 40], ['Capital', 0, 120], ['East', 1, 200]].map(([n, z, x]) => {
     const h = (engine.time.central + z + 24) % 24; const sun = Math.max(0, Math.sin(((h - 6) / 12) * Math.PI));
     return `<circle cx="${x}" cy="48" r="22" class="a-box"/>${T(x, 53, engine.formatClock(z), 'class="a-t"')}${T(x, 88, `${n} ${z > 0 ? '+1' : z < 0 ? '−1' : '0'}`, 'class="a-t"')}<circle cx="${x + 24}" cy="${30 - sun * 14}" r="6" class="${sun > 0 ? 'a-sun' : 'a-moon'}"/>`; }).join('')
@@ -85,6 +91,10 @@ const PROOF = {
     return chip(engine.brine.backing + '%', 'backed by salt', engine.brine.backing >= 100 ? 'ok' : 'warn') + chip(engine.stats.trades, 'payments made') + chip(wait, 'waiting for a route', wait ? 'warn' : '') + chip(engine.brine.settled, 'settled') + chip(engine.brine.conflicts, 'frauds caught'); },
   6: () => { const v = engine.pass.verified;
     return chip(v === null ? '—' : v ? 'VALID' : 'REJECTED', 'last ID check', v === null ? '' : v ? 'ok' : 'warn') + chip(engine.pass.verifyMs ? engine.pass.verifyMs + ' ms' : '—', 'to verify') + chip('0', 'internet needed', 'ok') + chip(engine.stats.forgeries, 'forgeries rejected'); },
+  8: () => { const t = engine.getIsland('tamsin');
+    return chip(t.mode === 'normal' ? 'ON' : t.mode.toUpperCase(), 'Tamsin hospital power', t.mode === 'normal' ? 'ok' : 'warn') + chip(engine.islands.reduce((a, i) => a + i.qp[1], 0), 'health records waiting') + chip(engine.tracesDelivered, 'urgent deliveries routed') + chip(engine.stats.medDeliveries, 'medical shipments delivered'); },
+  9: () => { const salt = engine.islands.filter(i => i.hasSalt), sealed = salt.filter(i => i.dehumsOn).length, wet = salt.filter(i => i.humidity > 72 && !i.dehumsOn).length;
+    return chip(engine.brine.backing + '%', 'money backed by salt', engine.brine.backing >= 100 ? 'ok' : 'warn') + chip(Math.round(salt.reduce((a, i) => a + i.saltTonnes, 0)) + ' t', 'salt in the vaults') + chip(`${sealed}/3`, 'vaults sealed', sealed ? 'ok' : '') + chip(wet, 'vaults dissolving', wet ? 'warn' : '') + chip(engine.stats.saltSeals, 'automatic seals'); },
   7: () => chip(engine.formatClock(-1), 'West') + chip(engine.formatClock(0), 'Capital') + chip(engine.formatClock(1), 'East') + chip(engine.islands.filter(i => i.gen > 0).length + '/8', 'islands in sunlight')
 };
 const CHAPTERS = [
@@ -101,7 +111,11 @@ const CHAPTERS = [
   { n: 6, demo: 'st-id', jump: 'pass', title: 'Proving who you are, offline', wrong: 'Officials on remote islands must check IDs and licences with no connection.',
     does: ['The ID carries the ministry\'s digital signature', 'Any device checks it locally in about 2 ms', 'A forged licence fails at once; people can hide details they don\'t need to share'] },
   { n: 7, demo: 'st-time', jump: 'sunbank', title: 'Three time zones', wrong: 'West, capital and east are an hour apart, so the sun and schedules differ.',
-    does: ['Every island runs on its own local clock', 'Solar forecasts follow each island\'s own sun', 'Alerts and receipts carry local time'] }
+    does: ['Every island runs on its own local clock', 'Solar forecasts follow each island\'s own sun', 'Alerts and receipts carry local time'] },
+  { n: 8, demo: 'st-health', jump: 'hubs', title: 'Medical emergencies across the sea', wrong: 'Only Tamsin has a hospital; patients, records and medicine must cross dangerous water.',
+    does: ['Health records travel as priority P1, ahead of payments and messages', 'Medical supply ships are routed over open sea lanes only', 'The hospital is never switched off, even in a power crisis'] },
+  { n: 9, demo: 'st-salt', jump: 'brine', title: 'Monsoon damp can melt the money', wrong: 'The currency is backed by salt, and salt dissolves when the air is too humid.',
+    does: ['Humidity in every salt vault is watched', 'Above 72%, the vault dehumidifiers switch on automatically', 'The backing of every SALT coin is shown live'] }
 ];
 function story(ui) {
   const run = ui.activeScenario && ui.activeScenario.chapter ? ui.activeScenario : null;
