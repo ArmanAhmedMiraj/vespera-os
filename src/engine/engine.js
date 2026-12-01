@@ -1,6 +1,62 @@
 // VESPERA OS simulation engine: the single source of truth for every view.
 // The 3D map, the panels and the log all read this state; the UI changes it only through act().
 
+// Distance from point (px, py) to the segment a-b, in map units.
+const segDist = (px, py, ax, ay, bx, by) => {
+  const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+};
+
+// What each kind of facility keeps running on its own, and what it needs the national network for.
+export const FACILITY_TYPES = {
+  hub:       { label: 'Operations Hub',      local: ['Coordinates island services', 'Local data cache and queue', 'Island emergency command'], external: ['National data sync', 'Inter-island messaging'] },
+  hospital:  { label: 'Hospital',            local: ['Emergency care', 'Surgery theatre on priority power', 'Local patient records'], external: ['Specialist tele-consult', 'National health record sync'] },
+  clinic:    { label: 'Clinic',              local: ['Primary care', 'First aid and triage', 'Medicine store'], external: ['Referrals to Tamsin hospital'] },
+  market:    { label: 'Market',              local: ['Food and essentials sales', 'Offline Brine payments (up to 50 SALT)'], external: ['Payment settlement at Calder', 'Restock orders'] },
+  homes:     { label: 'Homes',               local: ['Power from the island microgrid', 'Water from the island reservoir', 'Local alerts'], external: ['Messages to other islands'] },
+  school:    { label: 'School',              local: ['Classes with cached lessons'], external: ['New lesson downloads'] },
+  police:    { label: 'Police Station',      local: ['Patrol and response', 'HF radio to national command'], external: ['National records lookup'] },
+  fire:      { label: 'Fire Station',        local: ['Fire and rescue response'], external: ['Mutual aid from other islands'] },
+  gov:       { label: 'Government Office',   local: ['ID checks with the cached key', 'Local permits'], external: ['National registry updates'] },
+  solar:     { label: 'Solar Farm',          local: ['Solar generation', 'Battery storage'], external: [] },
+  water:     { label: 'Water Works',         local: ['Desalination', 'Reservoir storage'], external: ['Water tanker by ferry'] },
+  port:      { label: 'Port',                local: ['Harbour operations', 'Float plans'], external: ['Ferry schedules from Sentinel'] },
+  saltworks: { label: 'Salt Works',          local: ['Salt harvest and storage'], external: ['Reserve audit at Calder'] },
+  relay:     { label: 'Radio Relay Mast',    local: ['Relays radio for neighbouring islands'], external: ['Backbone traffic'] }
+};
+
+const FACILITY_PLAN = {
+  saltmere:   ['homes', 'market', 'clinic', 'saltworks', 'homes', 'solar', 'water'],
+  brackwater: ['homes', 'market', 'clinic', 'saltworks', 'solar', 'water'],
+  kestrel:    ['relay', 'homes', 'clinic', 'solar', 'water'],
+  calder:     ['gov', 'hospital', 'homes', 'market', 'school', 'police', 'fire', 'homes', 'solar', 'water'],
+  tamsin:     ['hospital', 'homes', 'market', 'solar', 'water'],
+  orrin:      ['school', 'homes', 'market', 'clinic', 'solar', 'water'],
+  neris:      ['market', 'homes', 'clinic', 'police', 'market', 'homes', 'solar', 'water'],
+  velo:       ['homes', 'clinic', 'market', 'solar', 'water']
+};
+
+// Places every island's facilities: the hub on the summit, the port on the east coast,
+// everything else on two rings around the hub. Offsets are in map units from the island centre.
+function buildFacilities(islands) {
+  const list = [];
+  for (const isl of islands) {
+    const plan = FACILITY_PLAN[isl.id] || [];
+    const name = t => t === 'hospital' && isl.isHospital ? `${isl.name} National Hospital` : `${isl.name} ${FACILITY_TYPES[t].label}`;
+    list.push({ id: `${isl.id}-hub`, islandId: isl.id, type: 'hub', name: name('hub'), dx: 0, dz: 0 });
+    list.push({ id: `${isl.id}-port`, islandId: isl.id, type: 'port', name: name('port'), dx: isl.radius * 0.86, dz: isl.radius * 0.18 });
+    const seen = {};
+    plan.forEach((t, i) => {
+      seen[t] = (seen[t] || 0) + 1;
+      const ang = 0.9 + (i / plan.length) * Math.PI * 1.75;
+      const rad = isl.radius * (i % 2 ? 0.6 : 0.4);
+      list.push({ id: `${isl.id}-${t}-${seen[t]}`, islandId: isl.id, type: t, name: name(t) + (seen[t] > 1 ? ' II' : ''), dx: Math.cos(ang) * rad, dz: Math.sin(ang) * rad });
+    });
+  }
+  return list;
+}
+
 const toHex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 
 export class VesperaEngine {
@@ -43,7 +99,14 @@ export class VesperaEngine {
       { id: 'l3', a: 'calder', b: 'tamsin',       risk: 'open' },
       { id: 'l4', a: 'calder', b: 'neris',        risk: 'open' },
       { id: 'l5', a: 'neris', b: 'velo',          risk: 'open' },
-      { id: 'l6', a: 'orrin', b: 'neris',         risk: 'open' }
+      { id: 'l6', a: 'orrin', b: 'neris',         risk: 'open' },
+      { id: 'l7', a: 'saltmere', b: 'brackwater', risk: 'open' },
+      { id: 'l8', a: 'brackwater', b: 'tamsin',   risk: 'open' },
+      { id: 'l9', a: 'tamsin', b: 'neris',        risk: 'open' },
+      { id: 'l10', a: 'kestrel', b: 'calder',     risk: 'open' },
+      { id: 'l11', a: 'kestrel', b: 'orrin',      risk: 'open' },
+      { id: 'l12', a: 'orrin', b: 'velo',         risk: 'open' },
+      { id: 'l13', a: 'saltmere', b: 'kestrel',   risk: 'open' }
     ];
 
     this.ferries = [
@@ -91,6 +154,12 @@ export class VesperaEngine {
       forged: false, verified: null, verifyMs: 0, keyFp: 'generating…',
       cryptoKey: null, signatures: {}, sigHex: {}
     };
+    this.facilities = buildFacilities(this.islands);
+    this.links.forEach(l => { l.state = 'active'; l.restoredAt = 0; });
+    this.timeline = [];      // disruption and recovery timeline shown in the Hubs module
+    this.trace = null;       // the message or supply run currently being routed
+    this.traceVersion = 0;   // bumps whenever the planned route changes (the 3D overlay redraws)
+    this.tracesDelivered = 0;
     this.initCrypto();
     this.emit('core', 'nation', 'VESPERA OS initialized — 8 islands online across 3 time zones', 'calder');
   }
@@ -172,6 +241,156 @@ export class VesperaEngine {
     return path;
   }
 
+  addTimeline(kind, text) {
+    this.timeline.unshift({ time: this.formatClock(0), kind, text });
+    if (this.timeline.length > 30) this.timeline.pop();
+  }
+
+  // Facility status: what keeps running on the island and what needs the national network.
+  facilityStatus(f) {
+    const isl = this.getIsland(f.islandId);
+    const meta = FACILITY_TYPES[f.type];
+    let state = 'ok', label = isl.linked ? 'Running · connected' : 'Running locally · independent mode';
+    if (f.type === 'water' && !isl.desalOn) { state = 'degraded'; label = 'Desalination paused · battery critical'; }
+    else if (isl.mode === 'critical' && ['school', 'market', 'saltworks'].includes(f.type)) { state = 'degraded'; label = 'Reduced hours · battery critical'; }
+    else if (f.type === 'hub' && !isl.linked) label = 'Independent mode · coordinating locally';
+    return {
+      state, label,
+      local: meta.local,
+      external: meta.external.map(name => ({ name, available: isl.linked }))
+    };
+  }
+
+  // Dijkstra shortest path over radio links or sea lanes. usable(edge) decides which edges count.
+  shortestPath(edges, fromId, toId, usable) {
+    const dist = { [fromId]: 0 }, prev = {}, done = new Set();
+    while (true) {
+      let cur = null;
+      for (const id in dist) if (!done.has(id) && (cur === null || dist[id] < dist[cur])) cur = id;
+      if (cur === null) return null;
+      if (cur === toId) break;
+      done.add(cur);
+      for (const e of edges) {
+        if (!usable(e)) continue;
+        const nxt = e.a === cur ? e.b : e.b === cur ? e.a : null;
+        if (!nxt || done.has(nxt)) continue;
+        const a = this.getIsland(e.a), b = this.getIsland(e.b);
+        const nd = dist[cur] + Math.hypot(a.x - b.x, a.y - b.y);
+        if (dist[nxt] === undefined || nd < dist[nxt]) { dist[nxt] = nd; prev[nxt] = cur; }
+      }
+    }
+    const path = [];
+    for (let n = toId; n !== undefined; n = prev[n]) path.unshift(n);
+    return { path, length: dist[toId] };
+  }
+
+  edgeBetween(edges, a, b) { return edges.find(e => (e.a === a && e.b === b) || (e.a === b && e.b === a)); }
+
+  // Plain-language reason an edge is unusable.
+  blockReason(e, sea) {
+    const a = this.getIsland(e.a), b = this.getIsland(e.b);
+    if (!sea && (a.cutOff || b.cutOff)) return `${(a.cutOff ? a : b).name} is cut off`;
+    let best = null, bd = Infinity;
+    for (const st of this.storms) {
+      const d = segDist(st.x, st.y, a.x, a.y, b.x, b.y);
+      if (d < bd) { bd = d; best = st; }
+    }
+    if (!best) return 'link unavailable';
+    const near = this.islands.reduce((m, i) => Math.hypot(i.x - best.x, i.y - best.y) < Math.hypot(m.x - best.x, m.y - best.y) ? i : m);
+    return `storm over ${near.name}`;
+  }
+
+  names(path) { return path.map(id => this.getIsland(id).name).join(' → '); }
+
+  // Starts a message (over radio links, hub to hub) or a medical supply run (over sea lanes).
+  sendTrace(kind, fromId, toId) {
+    if (fromId === toId) return;
+    const sea = kind === 'supplies';
+    const edges = sea ? this.lanes : this.links;
+    const usable = sea ? (e => e.risk !== 'closed') : (e => e.up);
+    const normal = this.shortestPath(edges, fromId, toId, () => true);
+    const alt = this.shortestPath(edges, fromId, toId, usable);
+    const blocked = [];
+    if (normal) for (let i = 0; i < normal.path.length - 1; i++) {
+      const e = this.edgeBetween(edges, normal.path[i], normal.path[i + 1]);
+      if (e && !usable(e)) blocked.push({ a: e.a, b: e.b, reason: this.blockReason(e, sea) });
+    }
+    const what = sea ? 'Medical supplies' : 'Emergency message';
+    const via = sea ? 'sea lanes' : 'radio links';
+    let why;
+    if (!alt) why = `No working ${via} reach ${this.getIsland(toId).name} right now. The ${sea ? 'cargo waits in port' : 'message is stored in the hub queue'} at ${this.getIsland(fromId).name} and leaves the moment a path opens.`;
+    else if (!blocked.length) why = `The normal route is clear: ${this.names(alt.path)}, ${alt.path.length - 1} hop${alt.path.length > 2 ? 's' : ''} over working ${via}.`;
+    else {
+      const extra = Math.round((alt.length / normal.length - 1) * 100);
+      why = `The normal route ${this.names(normal.path)} is blocked at ${blocked.map(b => `${this.getIsland(b.a).name}–${this.getIsland(b.b).name} (${b.reason})`).join(', ')}. VESPERA OS chose ${this.names(alt.path)} instead: the shortest route that uses only working ${via}, ${alt.path.length - 1} hops, ${extra}% longer.`;
+    }
+    this.trace = {
+      kind, sea, what, from: fromId, to: toId,
+      normal: normal ? normal.path : [], blocked,
+      path: alt ? alt.path : [fromId], hop: 0, t: 0, at: fromId,
+      status: alt ? 'in-transit' : 'waiting', why,
+      startedAt: performance.now(), deliveredAt: 0, reroutes: 0, events: []
+    };
+    this.traceVersion++;
+    const tr = this.trace;
+    this.traceEvent(`${what} sent: ${this.getIsland(fromId).name} hub → ${this.getIsland(toId).name} hub`);
+    if (blocked.length) this.traceEvent(`Normal route blocked: ${[...new Set(blocked.map(b => b.reason))].join(', ')}`, 'down');
+    if (alt) this.traceEvent(blocked.length ? `Alternative route chosen: ${this.names(alt.path)}` : `Route: ${this.names(alt.path)}`, 'route');
+    else this.traceEvent(`No path: held at ${this.getIsland(fromId).name} (store-and-forward)`, 'down');
+    this.emit('tideline', 'nation', tr.why.split('.')[0], toId);
+  }
+
+  traceEvent(text, kind = 'info') {
+    const tr = this.trace;
+    tr.events.push({ time: this.formatClock(0), text, kind });
+    this.addTimeline(kind, text);
+  }
+
+  // Moves the traced message or ship one step; reroutes if a link fails on the way.
+  stepTrace(dt) {
+    const tr = this.trace;
+    if (!tr || tr.status === 'delivered') return;
+    const edges = tr.sea ? this.lanes : this.links;
+    const usable = tr.sea ? (e => e.risk !== 'closed') : (e => e.up);
+    if (tr.status === 'waiting') {
+      const alt = this.shortestPath(edges, tr.at, tr.to, usable);
+      if (alt) {
+        tr.path = alt.path; tr.hop = 0; tr.t = 0; tr.status = 'in-transit'; this.traceVersion++;
+        this.traceEvent(`Path reopened from ${this.getIsland(tr.at).name}: ${this.names(alt.path)}`, 'up');
+      }
+      return;
+    }
+    const a = tr.path[tr.hop], b = tr.path[tr.hop + 1];
+    const e = this.edgeBetween(edges, a, b);
+    if (!e || !usable(e)) {
+      const alt = this.shortestPath(edges, a, tr.to, usable);
+      tr.at = a; tr.reroutes++;
+      if (alt) {
+        tr.path = alt.path; tr.hop = 0; tr.t = 0;
+        this.traceEvent(`${this.getIsland(a).name}–${this.getIsland(b).name} failed mid-route; rerouted: ${this.names(alt.path)}`, 'route');
+      } else {
+        tr.status = 'waiting';
+        this.traceEvent(`${this.getIsland(a).name}–${this.getIsland(b).name} failed; held at ${this.getIsland(a).name} hub until a path opens`, 'down');
+      }
+      this.traceVersion++;
+      return;
+    }
+    tr.t += dt / (tr.sea ? 2.4 : 1.3);
+    if (tr.t >= 1) {
+      tr.hop++; tr.t = 0; tr.at = tr.path[tr.hop];
+      if (tr.hop >= tr.path.length - 1) {
+        tr.status = 'delivered';
+        tr.deliveredAt = performance.now();
+        this.tracesDelivered++;
+        const secs = ((tr.deliveredAt - tr.startedAt) / 1000).toFixed(1);
+        this.traceEvent(`Delivered to ${this.getIsland(tr.to).name} hub · ${tr.path.length - 1} hops · ${secs} s${tr.reroutes ? ` · rerouted ${tr.reroutes}×` : ''}`, 'up');
+        this.emit('tideline', 'nation', `${tr.what} delivered to ${this.getIsland(tr.to).name}`, tr.to);
+      } else {
+        this.traceEvent(`Passed through ${this.getIsland(tr.at).name} hub`);
+      }
+    }
+  }
+
   on(fn) { this.listeners.push(fn); }
   emit(source, target, text, islandId) {
     const evt = { source, target, text, islandId: islandId || 'calder', time: this.formatClock(0) };
@@ -209,6 +428,24 @@ export class VesperaEngine {
         isl.dehumsOn = !isl.dehumsOn;
         this.emit('brine', 'sunbank', `${isl.name} salt warehouse dehumidifiers ${isl.dehumsOn ? 'ON' : 'OFF'}`, isl.id);
       }
+    } else if (type === 'island.storm') {
+      const isl = this.getIsland(payload);
+      this.storms = this.storms.filter(s => !(s.parked && s.island === payload));
+      this.storms.push({ x: isl.x, y: isl.y, r: isl.radius * 2.1, vx: 0, vy: 0, rot: 0, cyclone: true, parked: true, island: payload });
+      if (this.storms.length > 6) this.storms.shift();
+      this.emit('sentinel', 'tideline', `Severe storm parked over ${isl.name}`, isl.id);
+      this.addTimeline('info', `Severe storm over ${isl.name}`);
+    } else if (type === 'island.cut') {
+      const isl = this.getIsland(payload);
+      isl.cutOff = true;
+      this.addTimeline('info', `Operator cut ${isl.name} off from the national network`);
+    } else if (type === 'island.restore') {
+      const isl = this.getIsland(payload);
+      isl.cutOff = false;
+      this.storms = this.storms.filter(s => Math.hypot(s.x - isl.x, s.y - isl.y) > isl.radius * 2);
+      this.addTimeline('info', `${isl.name}: storm cleared and connection restored`);
+    } else if (type === 'trace.send') {
+      this.sendTrace(payload.kind, payload.from, payload.to);
     } else if (type === 'sentinel.floatplan') {
       const b = this.boats[0];
       b.lost = false; b.saved = false; b.rescueActive = false; b.x = 245; b.y = 505;
@@ -248,21 +485,33 @@ export class VesperaEngine {
       if (st.x > 1120 || st.x < -120) this.storms.splice(i, 1);
     }
 
-    // Update radio links against storms
+    // Radio links: down if a storm sits on the link or an operator cut an end island off.
+    // States: active, degraded (storm nearby or an end island low on power), disrupted, restored.
+    const nowMs = performance.now();
     for (const lk of this.links) {
       const a = this.getIsland(lk.a), b = this.getIsland(lk.b);
-      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-      let hit = false;
+      let hit = false, near = false;
       for (const st of this.storms) {
-        if (Math.hypot(mx - st.x, my - st.y) < st.r * 0.95) { hit = true; break; }
+        const d = segDist(st.x, st.y, a.x, a.y, b.x, b.y);
+        if (d < st.r * 0.7) hit = true;
+        else if (d < st.r * 1.25) near = true;
       }
-      if (lk.up && hit) {
+      const cut = a.cutOff || b.cutOff;
+      const up = !hit && !cut;
+      if (lk.up && !up) {
         lk.up = false;
-        this.emit('sentinel', 'tideline', `Radio link ${a.name}–${b.name} severed by storm`, a.id);
-      } else if (!lk.up && !hit) {
+        const why = cut ? `${(a.cutOff ? a : b).name} cut off` : 'storm';
+        this.emit('sentinel', 'tideline', `Radio link ${a.name}–${b.name} disrupted (${why})`, a.id);
+        this.addTimeline('down', `Link ${a.name}–${b.name} disrupted (${why})`);
+      } else if (!lk.up && up) {
         lk.up = true;
+        lk.restoredAt = nowMs;
         this.emit('tideline', 'nation', `Radio link ${a.name}–${b.name} restored`, a.id);
+        this.addTimeline('up', `Link ${a.name}–${b.name} restored`);
       }
+      lk.state = !lk.up ? 'disrupted'
+        : (nowMs - lk.restoredAt < 5000 ? 'restored'
+        : ((near || a.mode !== 'normal' || b.mode !== 'normal') ? 'degraded' : 'active'));
     }
 
     // Update islands (solar, battery, mode, water, humidity, connectivity)
@@ -302,6 +551,14 @@ export class VesperaEngine {
 
       // Connectivity check
       const hasUpLink = this.links.some(l => l.up && (l.a === isl.id || l.b === isl.id));
+      if (isl.linked && !hasUpLink) {
+        isl.independentSince = this.formatClock(isl.zone);
+        this.emit('tideline', 'nation', `${isl.name} hub switched to INDEPENDENT MODE — local services keep running`, isl.id);
+        this.addTimeline('down', `${isl.name} hub in independent mode: local services running, national sync paused`);
+      } else if (!isl.linked && hasUpLink) {
+        this.emit('tideline', 'nation', `${isl.name} hub reconnected — syncing ${Math.round(isl.queue)} queued bundles`, isl.id);
+        this.addTimeline('up', `${isl.name} hub reconnected, syncing ${Math.round(isl.queue)} queued bundles`);
+      }
       isl.linked = hasUpLink;
       if (!hasUpLink || isl.mode !== 'normal') {
         isl.queue = Math.min(48, isl.queue + sDt * 0.65);
@@ -321,12 +578,11 @@ export class VesperaEngine {
     // Update Sea Lanes & Ferries
     for (const ln of this.lanes) {
       const a = this.getIsland(ln.a), b = this.getIsland(ln.b);
-      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
       let risk = 'open';
       for (const st of this.storms) {
-        const d = Math.hypot(mx - st.x, my - st.y);
-        if (d < st.r * 0.9) risk = 'closed';
-        else if (d < st.r * 1.4 && risk !== 'closed') risk = 'caution';
+        const d = segDist(st.x, st.y, a.x, a.y, b.x, b.y);
+        if (d < st.r * 0.7) risk = 'closed';
+        else if (d < st.r * 1.2 && risk !== 'closed') risk = 'caution';
       }
       ln.risk = risk;
     }
@@ -392,6 +648,8 @@ export class VesperaEngine {
       b.rescueX += (b.x - b.rescueX) * Math.min(1, sDt * 0.35);
       b.rescueY += (b.y - b.rescueY) * Math.min(1, sDt * 0.35);
     }
+
+    this.stepTrace(dt);
 
     if (this.tickCount % 30 === 0) {
       const activeLinks = this.links.filter(l => l.up).length;

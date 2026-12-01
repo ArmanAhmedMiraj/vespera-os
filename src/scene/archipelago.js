@@ -3,6 +3,7 @@
 // through engine.act() when you paint a storm.
 import * as THREE from 'three';
 import { engine } from '../engine/engine.js';
+import { buildFacilityMesh } from './facilities.js';
 
 export class Archipelago3D {
   // hooks.onIslandClick(id): called when an island is clicked; hooks.isExplain(): explain mode on?
@@ -158,14 +159,27 @@ export class Archipelago3D {
     this.groups.world.add(this.oceanMesh);
   }
 
+  // Terrain height (map units) at offset (x, z) from an island's centre. The terrain mesh and
+  // every building use this same function, so buildings sit on the ground.
+  heightAt(isl, idx, x, z) {
+    const r = Math.hypot(x, z) / isl.radius;
+    const ang = Math.atan2(z, x);
+    const wobble = 0.85 + 0.15 * Math.sin(ang * 3 + idx * 1.7) + 0.08 * Math.cos(ang * 5 - idx);
+    const nr = r / wobble;
+    if (nr >= 1.0) return -3.5;
+    const peak = Math.pow(1.0 - nr, 1.3) * (isl.isCapital ? 13 : 10) + 2.5;
+    const ridge = Math.sin(x * 0.14 + idx) * Math.cos(z * 0.14) * 1.6 * (1.0 - nr);
+    return Math.max(-2.5, Math.min(peak + ridge, nr < 0.92 ? 99 : 1.5));
+  }
+
   buildIslands() {
-    const treeGeo = new THREE.ConeGeometry(2.6, 8, 5);
+    const treeGeo = new THREE.ConeGeometry(2.2, 7, 5);
     const treeMat = new THREE.MeshLambertMaterial({ color: 0x1F5C3E });
-    const bldgMat = new THREE.MeshLambertMaterial({ color: 0x243447 });
-    const winMat = new THREE.MeshBasicMaterial({ color: 0xFFD98A, transparent: true, opacity: 0.65 });
-    this.nightWindowMats.push(winMat);
-    const pierMat = new THREE.MeshLambertMaterial({ color: 0x6B7280 });
-    const solarMat = new THREE.MeshPhongMaterial({ color: 0x1D4ED8, emissive: 0x0B2459, shininess: 80 });
+    this.facilityGroups = {};
+    this.facilityMeshes = [];
+    this.hubTips = {};
+    this.hubY = {};
+    this.domes = {};
 
     engine.islands.forEach((isl, idx) => {
       const cx = isl.x - 500, cz = isl.y - 300;
@@ -173,28 +187,18 @@ export class Archipelago3D {
       group.position.set(cx, 0, cz);
       group.userData = { islandId: isl.id };
 
-      // Sculpted procedural heightmap terrain
-      const segs = 22;
-      const geo = new THREE.PlaneGeometry(isl.radius * 2.2, isl.radius * 2.2, segs, segs);
+      // Sculpted terrain: sand at the coast, grass inland, gentle hills so buildings stand level
+      const segs = 30;
+      const geo = new THREE.PlaneGeometry(isl.radius * 2.3, isl.radius * 2.3, segs, segs);
       geo.rotateX(-Math.PI / 2);
       const pos = geo.attributes.position;
       const colors = [];
-      const cSand = new THREE.Color(0xD2BC8D), cGrass = new THREE.Color(0x2D6A4F), cPeak = new THREE.Color(0x526D5E);
-
+      const cSand = new THREE.Color(0xD2BC8D), cGrass = new THREE.Color(0x2D6A4F), cPeak = new THREE.Color(0x4F7A5E);
       for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i), z = pos.getZ(i);
-        const r = Math.hypot(x, z) / isl.radius;
-        const ang = Math.atan2(z, x);
-        const wobble = 0.85 + 0.15 * Math.sin(ang * 3 + idx * 1.7) + 0.08 * Math.cos(ang * 5 - idx);
-        const nr = r / wobble;
-        let h = -3.5;
-        if (nr < 1.0) {
-          const peak = Math.pow(1.0 - nr, 1.55) * (isl.isCapital ? 26 : 19);
-          const ridge = Math.sin(x * 0.14 + idx) * Math.cos(z * 0.14) * 3.5 * (1.0 - nr);
-          h = Math.max(-2.5, peak + ridge);
-        }
+        const h = this.heightAt(isl, idx, x, z);
         pos.setY(i, h);
-        const col = h < 2.4 ? cSand : (h < 13 ? cGrass : cPeak);
+        const col = h < 2.2 ? cSand : (h < 10 ? cGrass : cPeak);
         colors.push(col.r, col.g, col.b);
       }
       geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -203,87 +207,109 @@ export class Archipelago3D {
       terrain.userData = { islandId: isl.id };
       group.add(terrain);
 
-      // Forest clusters
-      for (let t = 0; t < 10; t++) {
-        const a = (t / 10) * Math.PI * 2 + idx;
-        const d = isl.radius * (0.28 + (t % 3) * 0.12);
+      // Facilities: hub on the summit, port on the coast, services around them
+      const scale = Math.max(0.62, Math.min(1, isl.radius / 52));
+      const spots = [];
+      for (const f of engine.facilities.filter(f => f.islandId === isl.id)) {
+        const fg = buildFacilityMesh(f);
+        const y = f.type === 'port' ? 0.4 : this.heightAt(isl, idx, f.dx, f.dz) - 0.4;
+        fg.position.set(f.dx, y, f.dz);
+        fg.scale.setScalar(f.type === 'hub' ? Math.max(0.8, scale) : scale);
+        fg.rotation.y = f.type === 'port' ? 0 : Math.atan2(f.dx, f.dz) + Math.PI;
+        group.add(fg);
+        this.facilityGroups[f.id] = fg;
+        fg.traverse(o => { if (o.isMesh) this.facilityMeshes.push(o); });
+        spots.push([f.dx, f.dz]);
+        if (f.type === 'hub') {
+          this.hubTips[isl.id] = fg.userData.tip;
+          this.hubY[isl.id] = y + 18.5 * Math.max(0.8, scale);
+        }
+      }
+
+      // Trees fill the gaps between facilities
+      for (let t = 0; t < 26; t++) {
+        const a = (t / 26) * Math.PI * 2 + idx;
+        const d = isl.radius * (0.3 + ((t * 7) % 5) * 0.11);
+        const x = Math.cos(a) * d, z = Math.sin(a) * d;
+        if (spots.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 9 * scale)) continue;
+        const h = this.heightAt(isl, idx, x, z);
+        if (h < 2) continue;
         const tree = new THREE.Mesh(treeGeo, treeMat);
-        tree.position.set(Math.cos(a) * d, 9 + (t % 2) * 3, Math.sin(a) * d);
+        tree.position.set(x, h + 3, z);
+        tree.scale.setScalar(scale);
         group.add(tree);
       }
 
-      // Urban buildings + night-lit windows
-      const bCount = isl.isCapital ? 9 : 4;
-      for (let b = 0; b < bCount; b++) {
-        const h = (isl.isCapital ? 8 : 5) + (b % 3) * 3.5;
-        const bldg = new THREE.Mesh(new THREE.BoxGeometry(4.2, h, 4.2), bldgMat);
-        const bx = -8 + (b % 3) * 6.5, bz = -4 + Math.floor(b / 3) * 6.5;
-        bldg.position.set(bx, 6 + h / 2, bz);
-        group.add(bldg);
-        const glow = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.2, 4.4), winMat);
-        glow.position.set(bx, 6 + h - 1.5, bz);
-        group.add(glow);
-      }
-
-      // Harbour Pier
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(14, 1.4, 4), pierMat);
-      pier.position.set(isl.radius * 0.85, 1.2, 6);
-      group.add(pier);
-
-      // Tilted Solar Farm (Power Layer)
-      const solar = new THREE.Mesh(new THREE.BoxGeometry(12, 0.8, 7), solarMat);
-      solar.position.set(-isl.radius * 0.45, 7.5, -isl.radius * 0.25);
-      solar.rotation.x = 0.35;
-      group.add(solar);
-
-      // Salt Evaporation Ponds on Saltmere & Brackwater
-      if (isl.hasSalt) {
-        const pond = new THREE.Mesh(new THREE.BoxGeometry(14, 0.6, 10), new THREE.MeshLambertMaterial({ color: 0xEAE4D3 }));
-        pond.position.set(isl.radius * 0.35, 3.2, -isl.radius * 0.35);
-        group.add(pond);
-      }
-
-      // Hospital Cross on Tamsin
-      if (isl.isHospital) {
-        const hosp = new THREE.Mesh(new THREE.BoxGeometry(10, 6, 8), new THREE.MeshLambertMaterial({ color: 0xF3F4F6 }));
-        hosp.position.set(0, 12, 8);
-        group.add(hosp);
-      }
+      // Independence dome: shows when the island is running on its own hub
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(isl.radius * 1.15, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xF3C25A, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })
+      );
+      dome.scale.y = 0.55;
+      group.add(dome);
+      const domeWire = new THREE.Mesh(dome.geometry, new THREE.MeshBasicMaterial({ color: 0xF3C25A, wireframe: true, transparent: true, opacity: 0 }));
+      domeWire.scale.y = 0.55;
+      group.add(domeWire);
+      this.domes[isl.id] = { dome, domeWire };
 
       this.groups.world.add(group);
       this.islandMeshes[isl.id] = terrain;
 
       // 3D Energy Column (Sunbank)
-      const batGeo = new THREE.CylinderGeometry(2.6, 2.6, 26, 10);
-      batGeo.translate(0, 13, 0);
+      const batGeo = new THREE.CylinderGeometry(2.4, 2.4, 22, 10);
+      batGeo.translate(0, 11, 0);
       const batMat = new THREE.MeshBasicMaterial({ color: 0xF3C25A, transparent: true, opacity: 0.9 });
       const batMesh = new THREE.Mesh(batGeo, batMat);
-      batMesh.position.set(cx - isl.radius * 0.62, 2, cz - isl.radius * 0.45);
+      batMesh.position.set(cx - isl.radius * 0.95, 0.5, cz - isl.radius * 0.55);
       this.groups.power.add(batMesh);
       this.batteryBars[isl.id] = batMesh;
 
       // 3D Water Reservoir Disc (Aqua)
-      const wMesh = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 6.5, 3.2, 16), new THREE.MeshBasicMaterial({ color: 0x6AA6FF, transparent: true, opacity: 0.85 }));
-      wMesh.position.set(cx + isl.radius * 0.55, 2.2, cz + isl.radius * 0.42);
+      const wMesh = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 3.2, 16), new THREE.MeshBasicMaterial({ color: 0x6AA6FF, transparent: true, opacity: 0.85 }));
+      wMesh.position.set(cx - isl.radius * 0.7, 1.2, cz + isl.radius * 0.9);
       this.groups.water.add(wMesh);
       this.waterDiscs[isl.id] = wMesh;
 
       // 3D Tideline Queue Ring
-      const qRing = new THREE.Mesh(new THREE.RingGeometry(isl.radius * 1.05, isl.radius * 1.15, 32), new THREE.MeshBasicMaterial({ color: 0x45D6C4, side: THREE.DoubleSide, transparent: true, opacity: 0.0 }));
+      const qRing = new THREE.Mesh(new THREE.RingGeometry(isl.radius * 1.2, isl.radius * 1.3, 32), new THREE.MeshBasicMaterial({ color: 0x45D6C4, side: THREE.DoubleSide, transparent: true, opacity: 0.0 }));
       qRing.rotation.x = -Math.PI / 2;
       qRing.position.set(cx, 1.5, cz);
       this.groups.radio.add(qRing);
       this.queueRings[isl.id] = qRing;
     });
+
+    // Highlight ring for a selected facility, and the route overlay for traced messages
+    this.facilityRing = new THREE.Mesh(new THREE.RingGeometry(7, 8.2, 32), new THREE.MeshBasicMaterial({ color: 0xF3C25A, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
+    this.facilityRing.rotation.x = -Math.PI / 2;
+    this.facilityRing.visible = false;
+    this.scene.add(this.facilityRing);
+    this.traceGroup = new THREE.Group();
+    this.scene.add(this.traceGroup);
+    this.traceVersionDrawn = -1;
+    this.traceMsg = new THREE.Group();
+    this.traceMsg.add(new THREE.Mesh(new THREE.SphereGeometry(3.6, 16, 16), new THREE.MeshBasicMaterial({ color: 0xFFD166 })));
+    this.traceHalo = new THREE.Mesh(new THREE.SphereGeometry(7, 16, 16), new THREE.MeshBasicMaterial({ color: 0xFFD166, transparent: true, opacity: 0.25, depthWrite: false }));
+    this.traceMsg.add(this.traceHalo);
+    this.traceMsg.visible = false;
+    this.scene.add(this.traceMsg);
+    this.traceShip = new THREE.Group();
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(6, 2.6, 13), new THREE.MeshLambertMaterial({ color: 0xFF9F43 }));
+    hull.position.y = 1.8; this.traceShip.add(hull);
+    const cross = new THREE.Mesh(new THREE.BoxGeometry(4, 0.4, 1.2), new THREE.MeshBasicMaterial({ color: 0xFFFFFF }));
+    cross.position.set(0, 3.4, 0); this.traceShip.add(cross);
+    const cross2 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.4, 4), new THREE.MeshBasicMaterial({ color: 0xFFFFFF }));
+    cross2.position.set(0, 3.4, 0); this.traceShip.add(cross2);
+    this.traceShip.visible = false;
+    this.scene.add(this.traceShip);
   }
 
   buildRadioAndPackets() {
     engine.links.forEach(lk => {
       const a = engine.getIsland(lk.a), b = engine.getIsland(lk.b);
-      const p0 = new THREE.Vector3(a.x - 500, 12, a.y - 300);
-      const p2 = new THREE.Vector3(b.x - 500, 12, b.y - 300);
+      const p0 = new THREE.Vector3(a.x - 500, this.hubY[a.id] || 12, a.y - 300);
+      const p2 = new THREE.Vector3(b.x - 500, this.hubY[b.id] || 12, b.y - 300);
       const mid = p0.clone().add(p2).multiplyScalar(0.5);
-      mid.y = 32 + p0.distanceTo(p2) * 0.14;
+      mid.y = Math.max(p0.y, p2.y) + 14 + p0.distanceTo(p2) * 0.12;
       const curve = new THREE.QuadraticBezierCurve3(p0, mid, p2);
       const pts = curve.getPoints(24);
       const geo = new THREE.BufferGeometry().setFromPoints(pts);
@@ -372,7 +398,7 @@ export class Archipelago3D {
     }
     const rGeo = new THREE.BufferGeometry();
     rGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
-    this.rainPoints = new THREE.Points(rGeo, new THREE.PointsMaterial({ color: 0x93C5FD, size: 1.8, transparent: true, opacity: 0.55 }));
+    this.rainPoints = new THREE.Points(rGeo, new THREE.PointsMaterial({ color: 0x93C5FD, size: 0.9, transparent: true, opacity: 0.55 }));
     this.rainPoints.visible = false;
     this.groups.weather.add(this.rainPoints);
   }
@@ -463,7 +489,7 @@ export class Archipelago3D {
     stage.addEventListener('wheel', e => {
       if (e.target !== this.canvas3d) return;
       e.preventDefault();
-      this.goalSpherical.radius = Math.max(150, Math.min(920, this.goalSpherical.radius + e.deltaY * 0.45));
+      this.goalSpherical.radius = Math.max(60, Math.min(920, this.goalSpherical.radius + e.deltaY * 0.45));
     }, { passive: false });
     stage.addEventListener('dblclick', e => {
       if (e.target === this.canvas3d) this.flyTo(0, 10, 640, 0.08, 0.92);
@@ -480,15 +506,39 @@ export class Archipelago3D {
     return hits.length ? hits[0].object.userData.islandId : null;
   }
 
+  // Returns { islandId, facilityId } for the building or island under the pointer.
+  raycastAny(e) {
+    if (!this.available || this.use2D) return null;
+    const rect = this.canvas3d.getBoundingClientRect();
+    this.mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    this.mouseNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.mouseNDC, this.camera);
+    const hits = this.raycaster.intersectObjects([...this.facilityMeshes, ...Object.values(this.islandMeshes)]);
+    return hits.length ? hits[0].object.userData : null;
+  }
+
+  flyToFacility(id) {
+    const f = engine.facilities.find(x => x.id === id);
+    if (!f) return;
+    const isl = engine.getIsland(f.islandId);
+    this.flyTo(isl.x - 500 + f.dx, isl.y - 300 + f.dz, 95, this.goalSpherical.theta, 0.9);
+  }
+
   handleHover(e) {
     const tip = document.getElementById('map-tooltip');
-    const id = this.raycastIsland(e);
-    if (id) {
-      const isl = engine.getIsland(id);
+    const hit = this.raycastAny(e);
+    if (hit && hit.islandId) {
+      const isl = engine.getIsland(hit.islandId);
+      const f = hit.facilityId && engine.facilities.find(x => x.id === hit.facilityId);
       tip.style.display = 'block';
       tip.style.left = (e.clientX + 14) + 'px';
       tip.style.top = (e.clientY + 14) + 'px';
-      tip.innerHTML = `<strong>${isl.name}</strong> • ${isl.role}<br><span style="color:var(--mute)">Battery ${Math.round(isl.battery)}% • Water ${Math.round(isl.water)}% • ${isl.linked ? 'Linked' : 'CUT OFF'}</span>`;
+      if (f) {
+        const st = engine.facilityStatus(f);
+        tip.innerHTML = `<strong>${f.name}</strong><br><span style="color:${st.state === 'ok' ? 'var(--ok)' : 'var(--sun)'}">${st.label}</span><br><span style="color:var(--mute)">Click to inspect</span>`;
+      } else {
+        tip.innerHTML = `<strong>${isl.name}</strong> • ${isl.role}<br><span style="color:var(--mute)">Battery ${Math.round(isl.battery)}% • Water ${Math.round(isl.water)}% • ${isl.linked ? 'Linked' : 'Independent mode'}</span>`;
+      }
       this.canvas3d.style.cursor = 'pointer';
     } else {
       tip.style.display = 'none';
@@ -497,10 +547,14 @@ export class Archipelago3D {
   }
 
   handleClick(e) {
-    const id = this.raycastIsland(e);
-    if (id) {
-      this.flyToIsland(id);
-      if (this.hooks.onIslandClick) this.hooks.onIslandClick(id);
+    const hit = this.raycastAny(e);
+    if (!hit || !hit.islandId) return;
+    if (hit.facilityId) {
+      this.flyToFacility(hit.facilityId);
+      if (this.hooks.onFacilityClick) this.hooks.onFacilityClick(hit.facilityId);
+    } else {
+      this.flyToIsland(hit.islandId);
+      if (this.hooks.onIslandClick) this.hooks.onIslandClick(hit.islandId);
     }
   }
 
@@ -593,8 +647,9 @@ export class Archipelago3D {
 
     // Radio links & Packets
     for (const item of this.linkLines) {
-      item.mat.color.setHex(item.lk.up ? 0x45D6C4 : 0xFF6A48);
-      item.mat.opacity = item.lk.up ? 0.65 : 0.9;
+      const st = item.lk.state;
+      item.mat.color.setHex(st === 'disrupted' ? 0xFF6A48 : st === 'degraded' ? 0xF3C25A : st === 'restored' ? 0x7BDC8A : 0x45D6C4);
+      item.mat.opacity = st === 'active' ? 0.6 : 0.95;
     }
     const pColors = { P0: 0xFF6A48, P1: 0x7BDC8A, P2: 0xF2EFE6, P3: 0x45D6C4 };
     for (let i = 0; i < this.packetPool.length; i++) {
@@ -637,8 +692,100 @@ export class Archipelago3D {
     this.rescueMesh.visible = boat.rescueActive;
     this.rescueMesh.position.set(boat.rescueX - 500, 3, boat.rescueY - 300);
 
+    // Independent-mode domes and hub beacons
+    for (const isl of engine.islands) {
+      const d = this.domes[isl.id];
+      const on = !isl.linked;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 3);
+      d.dome.material.opacity += ((on ? 0.1 + pulse * 0.05 : 0) - d.dome.material.opacity) * 0.1;
+      d.domeWire.material.opacity += ((on ? 0.28 : 0) - d.domeWire.material.opacity) * 0.1;
+      const tip = this.hubTips[isl.id];
+      if (tip) {
+        tip.material.color.setHex(on ? 0xF3C25A : 0x45D6C4);
+        tip.scale.setScalar(on ? 1 + pulse * 0.5 : 1);
+      }
+    }
+
+    // Selected facility ring
+    const sf = this.hooks.selectedFacility && this.hooks.selectedFacility();
+    const fac = sf && engine.facilities.find(x => x.id === sf);
+    if (fac) {
+      const isl = engine.getIsland(fac.islandId);
+      const g = this.facilityGroups[fac.id];
+      this.facilityRing.visible = true;
+      this.facilityRing.position.set(isl.x - 500 + fac.dx, g.position.y + 0.8, isl.y - 300 + fac.dz);
+      const sc = 1 + Math.sin(t * 4) * 0.08;
+      this.facilityRing.scale.set(sc, sc, 1);
+    } else {
+      this.facilityRing.visible = false;
+    }
+
+    this.renderTrace(t);
     this.renderer.render(this.scene, this.camera);
     this.projectLabels();
+  }
+
+  // Highlighted route for the traced message or supply ship: gold = chosen route,
+  // red = blocked part of the normal route. The mover travels hop by hop.
+  renderTrace(t) {
+    const tr = engine.trace;
+    const showOverlay = !!tr && !(tr.status === 'delivered' && performance.now() - tr.deliveredAt > 6000);
+    const key = `${engine.traceVersion}:${showOverlay}:${tr ? tr.hop : 0}`;
+    if (key !== this.traceVersionDrawn) {
+      this.traceVersionDrawn = key;
+      while (this.traceGroup.children.length) {
+        const c = this.traceGroup.children.pop();
+        c.geometry.dispose();
+      }
+      if (showOverlay) {
+        const tube = (curve, color, r, lift) => {
+          const pts = curve.getPoints(30).map(p => new THREE.Vector3(p.x, p.y + lift, p.z));
+          const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, r, 6, false);
+          const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85 }));
+          this.traceGroup.add(m);
+        };
+        for (const b of tr.blocked) {
+          const c = this.curveFor(tr.sea, b.a, b.b);
+          if (c) tube(c.curve, 0xFF6A48, 1.1, 0.5);
+        }
+        for (let i = tr.hop; i < tr.path.length - 1; i++) {
+          const c = this.curveFor(tr.sea, tr.path[i], tr.path[i + 1]);
+          if (c) tube(c.curve, 0xFFD166, 1.5, 1);
+        }
+      }
+    }
+    this.traceGroup.children.forEach(m => { if (m.material.color.getHex() === 0xFFD166) m.material.opacity = 0.55 + 0.35 * Math.sin(t * 5); });
+
+    this.traceMsg.visible = false;
+    this.traceShip.visible = false;
+    if (!tr || tr.status === 'delivered') return;
+    const a = tr.path[tr.hop], b = tr.path[tr.hop + 1];
+    const mover = tr.sea ? this.traceShip : this.traceMsg;
+    if (tr.status === 'waiting' || !b) {
+      const isl = engine.getIsland(tr.at);
+      mover.visible = true;
+      mover.position.set(isl.x - 500, tr.sea ? 0.5 : (this.hubY[isl.id] || 20) + 4, isl.y - 300);
+      this.traceHalo.scale.setScalar(1 + Math.sin(t * 6) * 0.3);
+      return;
+    }
+    const c = this.curveFor(tr.sea, a, b);
+    if (!c) return;
+    const u = c.forward ? tr.t : 1 - tr.t;
+    mover.visible = true;
+    mover.position.copy(c.curve.getPoint(u));
+    if (tr.sea) {
+      const tan = c.curve.getTangent(u);
+      mover.rotation.y = Math.atan2(tan.x, tan.z) + (c.forward ? 0 : Math.PI);
+    } else {
+      this.traceHalo.scale.setScalar(1 + Math.sin(t * 8) * 0.2);
+    }
+  }
+
+  // Finds the 3D curve for a radio link or sea lane between two islands, and its direction.
+  curveFor(sea, a, b) {
+    const list = sea ? this.laneLines.map(l => ({ e: l.ln, curve: l.curve })) : this.linkLines.map(l => ({ e: l.lk, curve: l.curve }));
+    const hit = list.find(x => (x.e.a === a && x.e.b === b) || (x.e.a === b && x.e.b === a));
+    return hit ? { curve: hit.curve, forward: hit.e.a === a } : null;
   }
 
   projectLabels() {
@@ -646,6 +793,7 @@ export class Archipelago3D {
     if (!this.labelEls) {
       container.innerHTML = '';
       this.labelEls = {};
+      this.facLabelEls = {};
       engine.islands.forEach(isl => {
         const el = document.createElement('div');
         el.className = 'island-label';
@@ -653,19 +801,42 @@ export class Archipelago3D {
         container.appendChild(el);
         this.labelEls[isl.id] = el;
       });
+      engine.facilities.forEach(f => {
+        const el = document.createElement('div');
+        el.className = 'facility-label';
+        el.textContent = f.name.replace(engine.getIsland(f.islandId).name + ' ', '');
+        container.appendChild(el);
+        this.facLabelEls[f.id] = el;
+      });
     }
     const rect = this.canvas3d.getBoundingClientRect();
-    engine.islands.forEach(isl => {
-      const v = new THREE.Vector3(isl.x - 500, 26, isl.y - 300).project(this.camera);
-      const el = this.labelEls[isl.id];
-      if (v.z > 1) { el.style.opacity = '0'; return; }
-      el.style.opacity = '1';
+    const place = (el, v) => {
+      if (v.z > 1) { el.style.opacity = '0'; return false; }
       el.style.left = ((v.x * 0.5 + 0.5) * rect.width) + 'px';
       el.style.top = ((-v.y * 0.5 + 0.5) * rect.height) + 'px';
-      el.classList.toggle('crit', isl.mode === 'critical' || !isl.linked);
+      return true;
+    };
+    engine.islands.forEach(isl => {
+      const el = this.labelEls[isl.id];
+      if (!place(el, new THREE.Vector3(isl.x - 500, (this.hubY[isl.id] || 20) + 6, isl.y - 300).project(this.camera))) return;
+      el.style.opacity = '1';
+      el.classList.toggle('crit', isl.mode === 'critical');
+      el.classList.toggle('indep', !isl.linked);
       el.textContent = (this.hooks.isExplain && this.hooks.isExplain())
-        ? `${isl.name} (${Math.round(isl.battery)}%⚡ ${Math.round(isl.water)}%💧)`
-        : isl.name;
+        ? `${isl.name} (${Math.round(isl.battery)}%⚡ ${Math.round(isl.water)}%💧)${isl.linked ? '' : ' · independent'}`
+        : (isl.linked ? isl.name : `${isl.name} · independent mode`);
+    });
+    // Facility labels appear for the selected island when the camera is close enough to read them
+    const focus = this.hooks.focusIsland && this.hooks.focusIsland();
+    const close = this.spherical.radius < 330;
+    engine.facilities.forEach(f => {
+      const el = this.facLabelEls[f.id];
+      if (!close || f.islandId !== focus || f.type === 'hub') { el.style.opacity = '0'; return; }
+      const isl = engine.getIsland(f.islandId);
+      const g = this.facilityGroups[f.id];
+      if (!place(el, new THREE.Vector3(isl.x - 500 + f.dx, g.position.y + 9, isl.y - 300 + f.dz).project(this.camera))) return;
+      el.style.opacity = '1';
+      el.classList.toggle('warn', engine.facilityStatus(f).state !== 'ok');
     });
   }
 

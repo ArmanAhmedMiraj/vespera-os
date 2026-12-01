@@ -12,6 +12,8 @@ export const MODULES = [
     icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg>' },
   { id: 'pass',     name: 'Harbor Pass', color: 'var(--ok)',  purpose: 'Offline ECDSA P-256 national ID & selective disclosure',
     icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M14 10h4M14 14h4"/></svg>' },
+  { id: 'hubs',     name: 'Hubs',     color: 'var(--hub)',    purpose: 'Independent island hubs & intelligent rerouting around damage',
+    icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.5 6h9M6.3 8.2l4.4 7.6M17.7 8.2l-4.4 7.6"/></svg>' },
   { id: 'sentinel', name: 'Sentinel', color: 'var(--alert)',  purpose: 'Storm tracking, sea-lane risk & 4-step rescue ladder',
     icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V7l8-4z"/></svg>' }
 ];

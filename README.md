@@ -12,7 +12,7 @@ Vespera is a new island nation with no legacy infrastructure. Its brief gives it
 
 | Vespera constraint | How VESPERA OS responds |
 | --- | --- |
-| Unreliable internet | **Tideline** routes data hop by hop over radio links; when no route exists, bundles queue and ferries carry them by sea |
+| Unreliable internet | Every island runs its own **hub**, so local services survive a cut-off; **Tideline** routes data hop by hop over radio links; when no route exists, bundles queue and ferries carry them by sea |
 | Limited electricity in remote regions | **Sunbank** tracks solar and batteries per island and sheds loads (dehumidifiers below 35%, desalination below 18%) |
 | Dangerous inter-island travel in extreme weather | **Sentinel** scores sea-lane risk, holds ferries in harbour and runs a 4-step rescue escalation |
 | Monsoon for nearly half the year | Dry / monsoon season switch changes solar output, humidity and storms |
@@ -22,9 +22,10 @@ Vespera is a new island nation with no legacy infrastructure. Its brief gives it
 ## What it does
 
 - **3D archipelago (Three.js):** 8 sculpted islands, radio arcs with moving data packets, battery columns, reservoir discs, ferries, storms with rain, and a custom ocean shader. Orbit, pan, zoom, click islands, paint storms. 2D fallback when WebGL is unavailable.
-- **Seven modules:** Nation, Tideline, Sunbank, Aqua, Brine, Harbor Pass, Sentinel. Each has its own panel, live figures, a legend for its map layer, and a "how it works" explanation.
+- **Independent island hubs (signature feature):** every island has real 3D facilities: operations hub, homes, hospital or clinic, market, school, police, fire, government office, solar farm, water works, port, salt works. Put a storm over an island or cut it off and its hub switches to independent mode: local services keep running, national services queue. Send an emergency message (radio) or medical supplies (by sea) between any two hubs and watch VESPERA OS detect the blocked route, explain why, and take the shortest working alternative.
+- **Eight modules:** Nation, Tideline, Sunbank, Aqua, Brine, Harbor Pass, Hubs, Sentinel. Each has its own panel, live figures, a legend for its map layer, and a "how it works" explanation.
 - **Real cryptography:** Harbor Pass signs every ID claim with ECDSA P-256 (browser WebCrypto) and verifies offline in about 2 ms; forging a claim fails verification. Double-spend payments are signed the same way.
-- **Six guided scenarios:** Monsoon landfall, Blackout on Velo, Boat overdue, Medical evacuation, Double-spend attempt, Offline ID check.
+- **Seven guided scenarios:** Island independence, Monsoon landfall, Blackout on Velo, Boat overdue, Medical evacuation, Double-spend attempt, Offline ID check.
 - **System map:** the live event bus between modules, with event counts.
 - **Four themes:** Obsidian, Alabaster, Admiralty, Abyssal.
 
@@ -47,6 +48,7 @@ The engine is the single source of truth. The 3D map and the panels only read it
 | Three.js 0.128 (pinned) | Mature 3D library; pinned so lighting and colours stay exactly as designed |
 | No backend | Nothing to crash during judging; fits the offline-first story |
 | Breadth-first routing over live links | Packets genuinely reroute when a storm cuts a link |
+| Dijkstra over working links / open sea lanes | Traced messages and supply ships take the shortest route that actually works, with the reason shown |
 | DOM patching for panels (`src/ui/morph.js`) | Panels refresh twice a second without destroying buttons under the cursor |
 | WebCrypto ECDSA P-256 | Real signatures with zero dependencies |
 
@@ -60,7 +62,7 @@ npm run dev      # http://localhost:5173
 npm run build    # production build in dist/
 ```
 
-**Keyboard:** 1–7 open modules · E explain mode · M system map · Esc closes / ends a scenario.
+**Keyboard:** 1–8 open modules · E explain mode · M system map · Esc closes / ends a scenario.
 
 ## Honest limits
 

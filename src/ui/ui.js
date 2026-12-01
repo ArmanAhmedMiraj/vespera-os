@@ -1,7 +1,7 @@
 // UI controller: dock, scenario rail, inspector panels for the seven modules, island
 // inspector, system map, toasts and keyboard shortcuts. Reads the engine; changes it
 // only through engine.act() and the scenario steps.
-import { engine } from '../engine/engine.js';
+import { engine, FACILITY_TYPES } from '../engine/engine.js';
 import { MODULES } from '../engine/modules.js';
 import { SCENARIOS } from '../scenarios.js';
 import { morph } from './morph.js';
@@ -11,6 +11,11 @@ export class VesperaUI {
   constructor(stage3D) {
     this.stage = stage3D;
     this.scan = { cls: '', until: 0 };
+    this.selectedFacility = null;   // building opened in the facility inspector
+    this.hubSel = 'kestrel';        // island shown in the Hubs module
+    this.sendFrom = 'velo';
+    this.sendTo = 'saltmere';
+    this.sendKind = 'message';
     this.activeMod = 'nation';
     this.selectedIsland = null;
     this.explainMode = false;
@@ -127,10 +132,11 @@ export class VesperaUI {
 
     // Keyboard shortcuts
     window.addEventListener('keydown', e => {
-      if (e.key >= '1' && e.key <= '7') this.openModule(MODULES[Number(e.key) - 1].id);
+      if (e.key >= '1' && e.key <= String(MODULES.length)) this.openModule(MODULES[Number(e.key) - 1].id);
       else if (e.key === 'Escape') {
         if (document.getElementById('sysmap-overlay').classList.contains('open')) this.toggleSystemMap(false);
         else if (this.activeScenario) this.endScenario();
+        else if (this.selectedFacility) { this.selectedFacility = null; this.renderInspector(); }
         else if (this.selectedIsland) { this.selectedIsland = null; this.renderInspector(); }
       } else if (e.key === 'e' || e.key === 'E') expBtn.click();
       else if (e.key === 'm' || e.key === 'M') this.toggleSystemMap();
@@ -140,14 +146,29 @@ export class VesperaUI {
   openModule(id) {
     this.activeMod = id;
     this.selectedIsland = null;
+    this.selectedFacility = null;
     document.querySelectorAll('.dock-btn').forEach(b => b.classList.toggle('active', b.dataset.mod === id));
     this.renderInspector();
     this.renderLegend();
   }
 
   selectIsland(id) {
-    this.selectedIsland = id;
+    this.selectedFacility = null;
+    if (this.activeMod === 'hubs') { this.hubSel = id; this.selectedIsland = null; }
+    else this.selectedIsland = id;
     this.renderInspector();
+  }
+
+  selectFacility(id) {
+    this.selectedFacility = id;
+    this.renderInspector();
+  }
+
+  // Island whose building labels should show on the map
+  focusIsland() {
+    if (this.selectedFacility) return engine.facilities.find(f => f.id === this.selectedFacility).islandId;
+    if (this.selectedIsland) return this.selectedIsland;
+    return this.activeMod === 'hubs' ? this.hubSel : null;
   }
 
   onBusEvent(evt) {
@@ -226,6 +247,7 @@ export class VesperaUI {
     const map = {
       nation:   [['#2D6A4F','Sculpted islands (8)'], ['#45D6C4','Active radio arcs'], ['#F3C25A','Solar battery columns'], ['#FF6A48','Alert / critical state']],
       tideline: [['#FF6A48','P0 Emergency alerts'], ['#7BDC8A','P1 Health records'], ['#F2EFE6','P2 Salt payments'], ['#45D6C4','P3 Messages & queues']],
+      hubs:     [['#F3C25A','Independence dome = island on its own hub'], ['#45D6C4','Link active'], ['#F3C25A','Link degraded'], ['#FF6A48','Link disrupted'], ['#7BDC8A','Link restored'], ['#FFD166','Chosen route & message'], ['#FF9F43','Medical supply ship']],
       sunbank:  [['#F3C25A','Normal power (>35%)'], ['#F59E0B','Saver mode (18–35%)'], ['#FF6A48','Critical (<18%)'], ['#1D4ED8','Tilted solar farms']],
       aqua:     [['#6AA6FF','Reservoir (>30%)'], ['#FF6A48','Low water (<30%)'], ['#6AA6FF','Blue hull = Water tanker']],
       brine:    [['#EAE4D3','Salt ponds & vault'], ['#F2EFE6','Offline payment packets'], ['#FF6A48','Nonce conflict']],
@@ -241,6 +263,7 @@ export class VesperaUI {
 
   renderInspector() {
     const el = document.getElementById('inspector');
+    if (this.selectedFacility) { this.renderFacilityInspector(el); return; }
     if (this.selectedIsland) { this.renderIslandInspector(el); return; }
 
     const mod = MODULES.find(m => m.id === this.activeMod);
@@ -432,6 +455,8 @@ export class VesperaUI {
           <button class="act-btn danger" id="btn-forge-pass">${p.forged ? 'Restore Valid' : 'Forge Licence'}</button>
         </div>
         <div class="guide-box"><b>How Harbor Pass works:</b> Every island hub caches the Ministry public key. Officials verify identity in ~2 ms with zero internet, and citizens can hide sensitive fields (selective disclosure).</div>`;
+    } else if (this.activeMod === 'hubs') {
+      body = this.hubsBody();
     } else if (this.activeMod === 'sentinel') {
       const closed = engine.lanes.filter(l => l.risk === 'closed').length;
       const held = engine.ferries.filter(f => f.held).length;
@@ -470,6 +495,7 @@ export class VesperaUI {
     el.querySelectorAll('[data-fly]').forEach(b => b.onclick = () => { this.stage.flyToIsland(b.dataset.fly); this.selectIsland(b.dataset.fly); });
     el.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => this.openModule(b.dataset.jump));
     el.querySelectorAll('[data-seal]').forEach(b => b.onclick = () => { engine.act('brine.seal', b.dataset.seal); this.renderInspector(); });
+    this.bindHubControls(el);
     el.querySelectorAll('[data-hide]').forEach(b => b.onclick = () => { const c = engine.pass.claims[Number(b.dataset.hide)]; c.hidden = !c.hidden; this.renderInspector(); });
 
     const vBtn = document.getElementById('btn-verify-pass');
@@ -499,7 +525,7 @@ export class VesperaUI {
       <div class="fig-grid">
         <div class="fig-tile ${isl.mode==='critical'?'alert':''}"><div class="fig-label">Battery (${isl.mode})</div><div class="fig-val">${Math.round(isl.battery)}<span class="fig-unit">%</span></div></div>
         <div class="fig-tile ${isl.water<30?'alert':''}"><div class="fig-label">Water reserve</div><div class="fig-val">${Math.round(isl.water)}<span class="fig-unit">%</span></div></div>
-        <div class="fig-tile ${!isl.linked?'alert':''}"><div class="fig-label">Radio link</div><div class="fig-val" style="font-size:15px">${isl.linked ? 'ONLINE' : 'CUT OFF'}</div></div>
+        <div class="fig-tile ${!isl.linked?'alert':''}"><div class="fig-label">Hub mode</div><div class="fig-val" style="font-size:15px">${isl.linked ? 'CONNECTED' : 'INDEPENDENT'}</div></div>
         <div class="fig-tile"><div class="fig-label">Queued bundles</div><div class="fig-val">${Math.round(isl.queue)}</div></div>
       </div>
       <div class="sig-box">
@@ -511,10 +537,13 @@ export class VesperaUI {
           <div class="row-item"><span>Humidity</span><span class="badge">${Math.round(isl.humidity)}%</span></div>
         </div>
       </div>
+      ${this.facilityListHTML(isl)}
+      ${this.islandActionsHTML(isl)}
       <div class="btn-row">
         <button class="act-btn danger" id="btn-isl-fault">${isl.fault ? 'Repair Solar Inverter' : 'Simulate Power Fault'}</button>
       </div>`);
     document.getElementById('isl-back').onclick = () => { this.selectedIsland = null; this.renderInspector(); };
+    this.bindHubControls(el);
     document.getElementById('btn-isl-fault').onclick = () => {
       isl.fault = !isl.fault;
       if (isl.fault) isl.battery = Math.min(isl.battery, 22);
@@ -522,6 +551,154 @@ export class VesperaUI {
       engine.emit('sunbank', 'nation', `${isl.name} solar inverter ${isl.fault ? 'FAULTED' : 'REPAIRED'}`, isl.id);
       this.renderInspector();
     };
+  }
+
+  // ---------- Island Hubs & Routing ----------
+  hubBanner(isl) {
+    const up = engine.links.filter(l => l.up && (l.a === isl.id || l.b === isl.id)).length;
+    const all = engine.links.filter(l => l.a === isl.id || l.b === isl.id).length;
+    return isl.linked
+      ? `<div class="mode-banner">● ${isl.name} hub: connected to the national network (${up}/${all} links up)</div>`
+      : `<div class="mode-banner indep">⚡ ${isl.name} hub: INDEPENDENT MODE since ${isl.independentSince || '—'} — local services keep running</div>`;
+  }
+
+  facilityListHTML(isl) {
+    const facs = engine.facilities.filter(f => f.islandId === isl.id);
+    const ext = [...new Set(facs.flatMap(f => FACILITY_TYPES[f.type].external))];
+    return `
+      <div class="sig-box">
+        <div class="sec-title">Running on the island <span class="sec-sub">Click a facility to inspect it</span></div>
+        <div class="list-stack">
+          ${facs.map(f => { const st = engine.facilityStatus(f); return `<button class="row-item" data-fac="${f.id}"><span>${f.name}</span><span class="badge ${st.state === 'ok' ? 'ok' : 'warn'}">${st.state === 'ok' ? (isl.linked ? 'RUNNING' : 'LOCAL') : 'REDUCED'}</span></button>`; }).join('')}
+        </div>
+      </div>
+      <div class="sig-box">
+        <div class="sec-title">Needs the national network</div>
+        ${ext.map(n => `<div class="svc"><span>${n}</span><span class="badge ${isl.linked ? 'ok' : 'warn'}">${isl.linked ? 'AVAILABLE' : 'QUEUED'}</span></div>`).join('')}
+      </div>`;
+  }
+
+  islandActionsHTML(isl) {
+    return `
+      <div class="btn-row">
+        <button class="act-btn hub" data-isl-act="storm" data-isl="${isl.id}">⛈ Storm over ${isl.name}</button>
+        <button class="act-btn hub" data-isl-act="cut" data-isl="${isl.id}">✂ Cut ${isl.name} off</button>
+        <button class="act-btn" data-isl-act="restore" data-isl="${isl.id}">↺ Restore</button>
+      </div>`;
+  }
+
+  routeLine(path, opts = {}) {
+    if (!path || !path.length) return '<span style="color:var(--mute);font-size:11.5px">No route</span>';
+    return `<div class="route-line ${opts.blocked ? 'blocked' : ''}">${path.map((id, i) => {
+      const cls = opts.hop === undefined ? '' : (opts.done || i < opts.hop ? 'done' : (i === opts.hop ? 'here' : ''));
+      return `<span class="route-node ${cls}">${engine.getIsland(id).name}</span>${i < path.length - 1 ? '<span>→</span>' : ''}`;
+    }).join('')}</div>`;
+  }
+
+  hubsBody() {
+    const isl = engine.getIsland(this.hubSel);
+    const indep = engine.islands.filter(i => !i.linked).length;
+    const disrupted = engine.links.filter(l => l.state === 'disrupted').length;
+    const degraded = engine.links.filter(l => l.state === 'degraded').length;
+    const tr = engine.trace;
+    const opt = (v, cur) => engine.islands.map(i => `<option value="${i.id}" ${i.id === cur ? 'selected' : ''}>${i.name}</option>`).join('');
+    const status = !tr ? '' : tr.status === 'delivered' ? '<span class="badge ok">DELIVERED</span>'
+      : tr.status === 'waiting' ? '<span class="badge warn">WAITING — NO PATH</span>' : '<span class="badge" style="color:var(--hub);border-color:var(--hub)">IN TRANSIT</span>';
+    return `
+      <div class="fig-grid">
+        <div class="fig-tile ${indep ? 'alert' : ''}"><div class="fig-label">Islands in independent mode</div><div class="fig-val">${indep}</div></div>
+        <div class="fig-tile ${disrupted ? 'alert' : ''}"><div class="fig-label">Links disrupted</div><div class="fig-val">${disrupted}<span class="fig-unit">/ ${engine.links.length}</span></div></div>
+        <div class="fig-tile"><div class="fig-label">Links degraded</div><div class="fig-val">${degraded}</div></div>
+        <div class="fig-tile"><div class="fig-label">Deliveries completed</div><div class="fig-val">${engine.tracesDelivered}</div></div>
+      </div>
+      <div>
+        <div class="sec-title">1 · Choose an island <span class="sec-sub">or click one on the map</span></div>
+        <div class="island-pick">${engine.islands.map(i => `<button data-hubsel="${i.id}" class="${i.id === this.hubSel ? 'on' : ''} ${i.linked ? '' : 'indep'}">${i.name}</button>`).join('')}</div>
+      </div>
+      ${this.hubBanner(isl)}
+      ${this.islandActionsHTML(isl)}
+      <div class="sig-box">
+        <div class="sec-title">2 · Send across the network</div>
+        <div class="field-row">
+          <label class="field">From hub<select id="send-from">${opt('from', this.sendFrom)}</select></label>
+          <label class="field">To hub<select id="send-to">${opt('to', this.sendTo)}</select></label>
+        </div>
+        <div class="field-row" style="margin-top:7px">
+          <label class="field">What<select id="send-kind">
+            <option value="message" ${this.sendKind === 'message' ? 'selected' : ''}>Emergency message (radio)</option>
+            <option value="supplies" ${this.sendKind === 'supplies' ? 'selected' : ''}>Medical supplies (by sea)</option>
+          </select></label>
+          <label class="field">&nbsp;<button class="act-btn hub" id="btn-send" style="min-height:36px">Send ➜</button></label>
+        </div>
+      </div>
+      ${tr ? `
+      <div class="sig-box">
+        <div class="sec-title">${tr.what}: ${engine.getIsland(tr.from).name} → ${engine.getIsland(tr.to).name} ${status}</div>
+        ${tr.blocked.length ? `<div class="fig-label" style="margin:4px 0 3px">Normal route (blocked)</div>${this.routeLine(tr.normal, { blocked: true })}` : ''}
+        <div class="fig-label" style="margin:8px 0 3px">${tr.blocked.length ? 'Alternative route chosen' : 'Route'}</div>
+        ${this.routeLine(tr.path, { hop: tr.hop, done: tr.status === 'delivered' })}
+        <div class="why-box" style="margin-top:8px"><b>Why this route:</b> ${tr.why}</div>
+        <div class="tl" style="margin-top:8px">${tr.events.slice(-6).map(ev => `<div class="tl-row"><time>${ev.time}</time><span class="tl-dot ${ev.kind}"></span><span>${ev.text}</span></div>`).join('')}</div>
+      </div>` : ''}
+      ${this.facilityListHTML(isl)}
+      <div>
+        <div class="sec-title">Disruption & recovery timeline</div>
+        <div class="tl">${engine.timeline.length ? engine.timeline.slice(0, 10).map(ev => `<div class="tl-row"><time>${ev.time}</time><span class="tl-dot ${ev.kind}"></span><span>${ev.text}</span></div>`).join('') : '<span style="color:var(--mute);font-size:11.5px">Nothing yet. Put a storm over an island or cut one off to start.</span>'}</div>
+      </div>
+      <div class="guide-box"><b>How it works:</b> every island runs its own hub, power, water, clinic and market, so a cut-off island keeps working. Hubs talk over radio links; when a link fails, VESPERA OS finds the shortest route over the links that still work. If none exist, the message waits in the hub and leaves the moment a path opens.
+        <div class="guide-ex">Try it: Storm over Kestrel → send Velo → Saltmere and watch it go round through Neris and Calder.</div></div>`;
+  }
+
+  bindHubControls(el) {
+    el.querySelectorAll('[data-hubsel]').forEach(b => b.onclick = () => { this.hubSel = b.dataset.hubsel; this.stage.flyToIsland(this.hubSel); this.renderInspector(); });
+    el.querySelectorAll('[data-fac]').forEach(b => b.onclick = () => { this.stage.flyToFacility(b.dataset.fac); this.selectFacility(b.dataset.fac); });
+    el.querySelectorAll('[data-isl-act]').forEach(b => b.onclick = () => {
+      const id = b.dataset.isl, act = b.dataset.islAct;
+      engine.act(act === 'storm' ? 'island.storm' : act === 'cut' ? 'island.cut' : 'island.restore', id);
+      if (act !== 'restore') this.stage.flyTo(engine.getIsland(id).x - 500, engine.getIsland(id).y - 300, 330, this.stage.goalSpherical.theta, 0.9);
+      this.renderInspector();
+    });
+    const from = el.querySelector('#send-from'), to = el.querySelector('#send-to'), kind = el.querySelector('#send-kind');
+    if (from) from.onchange = () => { this.sendFrom = from.value; };
+    if (to) to.onchange = () => { this.sendTo = to.value; };
+    if (kind) kind.onchange = () => { this.sendKind = kind.value; };
+    const send = el.querySelector('#btn-send');
+    if (send) send.onclick = () => {
+      if (this.sendFrom === this.sendTo) { engine.emit('tideline', 'nation', 'Pick two different islands to send between', this.sendFrom); return; }
+      engine.act('trace.send', { kind: this.sendKind, from: this.sendFrom, to: this.sendTo });
+      this.stage.flyTo(0, 10, 640, 0.08, 0.92);
+      this.renderInspector();
+    };
+  }
+
+  renderFacilityInspector(el) {
+    const f = engine.facilities.find(x => x.id === this.selectedFacility);
+    if (!f) { this.selectedFacility = null; return; }
+    const isl = engine.getIsland(f.islandId);
+    const st = engine.facilityStatus(f);
+    morph(el, `
+      <div class="breadcrumb"><button id="fac-back">← ${isl.name}</button> › <span>${f.name}</span></div>
+      <div class="mod-header">
+        <div class="mod-icon" style="color:var(--hub)">🏢</div>
+        <div><div class="mod-title">${f.name}</div><div class="mod-purpose">${FACILITY_TYPES[f.type].label} on ${isl.name} · ${isl.role}</div></div>
+      </div>
+      <div class="mode-banner ${st.state === 'ok' && isl.linked ? '' : 'indep'}">${st.state === 'ok' ? '●' : '▲'} ${st.label}</div>
+      <div class="fig-grid">
+        <div class="fig-tile ${isl.mode === 'critical' ? 'alert' : ''}"><div class="fig-label">Island power (${isl.mode})</div><div class="fig-val">${Math.round(isl.battery)}<span class="fig-unit">%</span></div></div>
+        <div class="fig-tile ${isl.water < 30 ? 'alert' : ''}"><div class="fig-label">Island water</div><div class="fig-val">${Math.round(isl.water)}<span class="fig-unit">%</span></div></div>
+      </div>
+      <div class="sig-box">
+        <div class="sec-title">Keeps running on its own</div>
+        ${st.local.map(n => `<div class="svc"><span>${n}</span><span class="badge ok">LOCAL</span></div>`).join('')}
+      </div>
+      ${st.external.length ? `<div class="sig-box">
+        <div class="sec-title">Needs the national network</div>
+        ${st.external.map(x => `<div class="svc"><span>${x.name}</span><span class="badge ${x.available ? 'ok' : 'warn'}">${x.available ? 'AVAILABLE' : 'QUEUED UNTIL RECONNECTED'}</span></div>`).join('')}
+      </div>` : ''}
+      <div class="guide-box">Runs on the ${isl.name} solar microgrid and reservoir. When ${isl.name} is cut off, anything marked LOCAL carries on; anything needing the national network waits in the ${isl.name} hub queue and syncs on reconnect.</div>
+      ${this.islandActionsHTML(isl)}`);
+    el.querySelector('#fac-back').onclick = () => { this.selectedFacility = null; this.selectedIsland = this.activeMod === 'hubs' ? null : isl.id; this.renderInspector(); };
+    this.bindHubControls(el);
   }
 
   toggleSystemMap(force) {

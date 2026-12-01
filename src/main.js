@@ -11,6 +11,9 @@ const stage3D = new Archipelago3D(
   document.getElementById('canvas-2d'),
   {
     onIslandClick: id => ui && ui.selectIsland(id),
+    onFacilityClick: id => ui && ui.selectFacility(id),
+    selectedFacility: () => ui && ui.selectedFacility,
+    focusIsland: () => ui && ui.focusIsland(),
     isExplain: () => !!(ui && ui.explainMode)
   }
 );
