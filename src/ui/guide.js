@@ -1,0 +1,251 @@
+// Tide, the on-screen guide. A small floating sea-drop robot that:
+//  - greets people when the app opens and offers a short guided tour,
+//  - flies to each part of the screen, highlights it and explains what it does (text + voice),
+//  - sits beside the caption during every demo and reads each step aloud.
+// Voice uses the browser's built-in speech synthesis (no network needed). It can be muted.
+
+const MASCOT = `
+<svg class="tide-svg" viewBox="0 0 120 140" aria-hidden="true">
+  <defs>
+    <radialGradient id="tideBody" cx="40%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#9FF5EA"/><stop offset="55%" stop-color="#45D6C4"/><stop offset="100%" stop-color="#1B8F8A"/>
+    </radialGradient>
+    <linearGradient id="tideFace" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0E2A33"/><stop offset="100%" stop-color="#06161C"/></linearGradient>
+  </defs>
+  <ellipse class="tide-shadow" cx="60" cy="134" rx="26" ry="5"/>
+  <g class="tide-bob">
+    <line x1="60" y1="30" x2="60" y2="12" stroke="#1B8F8A" stroke-width="3" stroke-linecap="round"/>
+    <circle class="tide-light" cx="60" cy="10" r="6"/>
+    <path class="tide-fin tide-fin-l" d="M22 76 q-16 4 -14 20 q10 -2 18 -10z" fill="#2BB5A8"/>
+    <path class="tide-fin tide-fin-r" d="M98 76 q16 4 14 20 q-10 -2 -18 -10z" fill="#2BB5A8"/>
+    <path d="M60 26 C88 52 100 70 100 88 a40 40 0 0 1 -80 0 C20 70 32 52 60 26z" fill="url(#tideBody)" stroke="#0E5E5A" stroke-width="2"/>
+    <ellipse cx="46" cy="58" rx="8" ry="5" fill="#fff" opacity=".35"/>
+    <rect x="32" y="70" width="56" height="34" rx="16" fill="url(#tideFace)"/>
+    <g class="tide-eyes"><ellipse cx="48" cy="85" rx="5" ry="6.5" fill="#9FF5EA"/><ellipse cx="72" cy="85" rx="5" ry="6.5" fill="#9FF5EA"/></g>
+    <path class="tide-mouth" d="M52 96 q8 6 16 0" stroke="#9FF5EA" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <circle cx="38" cy="96" r="3" fill="#FF9F8A" opacity=".55"/><circle cx="82" cy="96" r="3" fill="#FF9F8A" opacity=".55"/>
+  </g>
+</svg>`;
+
+// The tour: what to highlight and what to say about it.
+const TOUR = [
+  { sel: '.brand', title: 'Welcome to VESPERA OS', text: 'This is the control room of Vespera, an island nation where the internet, electricity and sea travel can all fail. VESPERA OS keeps the country running anyway.' },
+  { sel: '.zone-clocks', title: 'Three time zones', text: 'Vespera spans three time zones: West, the Capital and East. Each island runs on its own local time and its own sun.' },
+  { sel: '#theme-toggle', title: 'Dark or light', text: 'Switch between the dark and light look of the whole system here.' },
+  { sel: '[data-season="dry"]', up: 1, title: 'Dry season or monsoon', text: 'Choose the season. Monsoon brings clouds and cyclones, so you can see how the country copes.' },
+  { sel: '[data-speed="1"]', up: 1, title: 'Simulation speed', text: 'Pause time, or speed it up four or twelve times to watch a whole day pass in minutes.' },
+  { sel: '#btn-sysmap', title: 'System map', text: 'Opens a diagram of how all nine systems talk to each other.' },
+  { sel: '#btn-explain', title: 'Explain mode', text: 'Adds plain labels to the map, such as each island\'s battery and water.' },
+  { sel: '#national-status', title: 'National status', text: 'Shows Nominal when everything is fine, and Crisis when an island needs help.' },
+  { sel: '#dock', title: 'The nine systems', text: 'Each icon opens one system of the country: network, energy, water, money, identity, islands and safety. Story, at the top, is the best place to start.' },
+  { sel: '.ch-card', title: 'The seven problems', text: 'Every card is one of Vespera\'s problems. It shows what goes wrong, what the OS does, and live numbers that prove it is working. Press Show me to see it on the map.', prep: ui => ui.openModule('story') },
+  { sel: '.mw-bar', title: 'The live 3D map', text: 'This is the whole country, live. Keep the map on the side or on top, make it large or full screen, or hide it.' },
+  { sel: '#layer-chips', title: 'Map layers', text: 'Turn map layers on or off: radio links, solar batteries, water, shipping and storms.' },
+  { sel: '.tb-seg', title: 'Camera views', text: 'Jump to the whole nation, the capital, or the main harbour.' },
+  { sel: '.map-tools', title: 'Map tools', text: 'Paint a storm anywhere with the mouse, clear the skies, or switch to a flat 2D map.' },
+  { sel: '.cam-ctl', title: 'Camera controls', text: 'Zoom, rotate and tilt the map. You can also scroll or pinch on the map; only the map zooms, never the page.' },
+  { sel: '#stage', title: 'Click any island', text: 'Click an island to see its battery, water, its hub, and what the OS is doing for it. Drag to rotate the view.' },
+  { sel: '.mw-demos', title: 'Guided demos', text: 'One click plays each problem as a short story on the map. I will read every step to you.' },
+  { sel: null, title: 'You are ready', text: 'Start with problem one, the internet, and press Show me. You can call me again any time by clicking me in the corner.' }
+];
+
+export class Guide {
+  constructor(ui) {
+    this.ui = ui;
+    this.i = -1;
+    this.mode = 'idle';           // idle | welcome | tour | narrate
+    this.speaking = false;
+    try { this.muted = localStorage.getItem('vespera-guide-muted') === '1'; } catch (e) { this.muted = false; }
+    this.build();
+    this.pickVoice();
+    if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = () => this.pickVoice();
+    setInterval(() => this.place(), 250);
+    window.addEventListener('resize', () => this.place());
+    setTimeout(() => this.welcome(), 900);
+  }
+
+  build() {
+    const host = document.createElement('div');
+    host.className = 'tide-host';
+    host.innerHTML = `
+      <div class="tide-spot" id="tide-spot"></div>
+      <div class="tide-bubble" id="tide-bubble" role="dialog" aria-live="polite">
+        <div class="tb-head"><span class="tb-name">Tide · your guide</span><span class="tb-count" id="tide-count"></span>
+          <button class="tb-icon" id="tide-mute" title="Voice on or off"></button><button class="tb-icon" id="tide-close" title="Close">✕</button></div>
+        <div class="tb-title" id="tide-title"></div>
+        <div class="tb-text" id="tide-text"></div>
+        <div class="tb-actions" id="tide-actions"></div>
+      </div>
+      <button class="tide-bot" id="tide-bot" aria-label="Tide, your guide: click for the tour">${MASCOT}</button>`;
+    document.body.appendChild(host);
+    this.el = {
+      spot: host.querySelector('#tide-spot'), bubble: host.querySelector('#tide-bubble'), bot: host.querySelector('#tide-bot'),
+      title: host.querySelector('#tide-title'), text: host.querySelector('#tide-text'), actions: host.querySelector('#tide-actions'),
+      count: host.querySelector('#tide-count'), mute: host.querySelector('#tide-mute'), close: host.querySelector('#tide-close')
+    };
+    this.el.bot.onclick = () => { if (this.mode === 'idle') this.welcome(true); };
+    this.el.close.onclick = () => this.stop();
+    this.el.mute.onclick = () => this.setMuted(!this.muted);
+    this.el.actions.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      const a = b.dataset.g;
+      if (a === 'start') this.startTour();
+      else if (a === 'next') this.go(this.i + 1);
+      else if (a === 'back') this.go(this.i - 1);
+      else if (a === 'skip') this.stop();
+      else if (a === 'demo') { this.stop(); this.ui.openModule('story'); this.ui.startScenario('st-net'); }
+    });
+    window.addEventListener('keydown', e => {
+      if (this.mode !== 'tour') return;
+      if (e.key === 'ArrowRight') this.go(this.i + 1);
+      else if (e.key === 'ArrowLeft') this.go(this.i - 1);
+    });
+    this.setMuted(this.muted);
+  }
+
+  // ---------- voice ----------
+  pickVoice() {
+    if (!window.speechSynthesis) return;
+    const vs = window.speechSynthesis.getVoices();
+    const pref = ['Microsoft Aria', 'Microsoft Jenny', 'Microsoft Zira', 'Samantha', 'Google UK English Female', 'Google US English'];
+    this.voice = pref.map(n => vs.find(v => v.name.includes(n))).find(Boolean) || vs.find(v => v.lang && v.lang.startsWith('en')) || null;
+  }
+  say(text, onEnd) {
+    this.hush();
+    if (this.muted || !window.speechSynthesis) { if (onEnd) this.sayTimer = setTimeout(onEnd, 400); return; }
+    const clean = text.replace(/→/g, ' to ').replace(/[^\p{L}\p{N}\s.,:;'’!?()%+\-]/gu, ' ').replace(/\s+/g, ' ').trim();
+    // One utterance per sentence: some browser voices stop after ~15 seconds of continuous speech
+    const parts = clean.match(/[^.!?]+[.!?]*/g) || [clean];
+    const token = (this.token = (this.token || 0) + 1);
+    const done = () => {
+      if (token !== this.token) return;
+      clearTimeout(this.sayTimer);
+      this.speaking = false; this.el.bot.classList.remove('talking');
+      if (onEnd) onEnd();
+    };
+    parts.forEach((p, k) => {
+      const u = new SpeechSynthesisUtterance(p.trim());
+      if (this.voice) u.voice = this.voice;
+      u.rate = 1.02; u.pitch = 1.1;
+      u.onstart = () => { if (token === this.token) this.el.bot.classList.add('talking'); };
+      if (k === parts.length - 1) { u.onend = done; u.onerror = done; }
+      window.speechSynthesis.speak(u);
+    });
+    this.speaking = true;
+    // Safety net in case the browser never reports the end of speech
+    this.sayTimer = setTimeout(done, 2500 + clean.split(' ').length * 430);
+  }
+  hush() {
+    clearTimeout(this.sayTimer);
+    this.token = (this.token || 0) + 1;
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    this.speaking = false;
+    this.el.bot.classList.remove('talking');
+  }
+  setMuted(m) {
+    this.muted = m;
+    try { localStorage.setItem('vespera-guide-muted', m ? '1' : '0'); } catch (e) { /* storage unavailable */ }
+    this.el.mute.textContent = m ? '🔇' : '🔊';
+    this.el.mute.title = m ? 'Voice is off: click to turn it on' : 'Voice is on: click to mute';
+    if (m) this.hush();
+  }
+
+  // ---------- welcome and tour ----------
+  welcome(again = false) {
+    if (this.ui.activeScenario) return;
+    this.mode = 'welcome'; this.target = null;
+    this.show('Hi, I\'m Tide!', again
+      ? 'Want me to walk you through the screen again? It takes about a minute, and I will read everything aloud.'
+      : 'I\'m your guide to VESPERA OS. Can I show you around? It takes about a minute, and I will read everything aloud.',
+      `<button class="tb-btn primary" data-g="start">▶ Start the tour</button><button class="tb-btn" data-g="demo">Jump to a demo</button><button class="tb-btn ghost" data-g="skip">Not now</button>`, '');
+    this.el.bot.classList.add('wave');
+    setTimeout(() => this.el.bot.classList.remove('wave'), 2400);
+  }
+  startTour() { this.mode = 'tour'; this.ui.endScenario(); this.go(0); }
+  go(i) {
+    if (i < 0) i = 0;
+    if (i >= TOUR.length) { this.stop(); return; }
+    this.i = i;
+    const s = TOUR[i];
+    if (s.prep) s.prep(this.ui);
+    const el = s.sel ? document.querySelector(s.sel) : null;
+    this.target = el && el.offsetParent !== null ? (s.up ? el.parentElement : el) : null;
+    if (this.target && this.target.closest('.inspector')) this.target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const last = i === TOUR.length - 1;
+    this.show(s.title, s.text,
+      `${i > 0 ? '<button class="tb-btn ghost" data-g="back">← Back</button>' : ''}<button class="tb-btn primary" data-g="next">${last ? 'Finish' : 'Next →'}</button>${last ? '<button class="tb-btn" data-g="demo">▶ Play problem 1</button>' : '<button class="tb-btn ghost" data-g="skip">Skip tour</button>'}`,
+      `${i + 1} / ${TOUR.length}`);
+    this.say(`${s.title}. ${s.text}`);
+  }
+  stop() {
+    this.hush();
+    this.mode = 'idle'; this.target = null;
+    this.el.bubble.classList.remove('open');
+    this.el.spot.classList.remove('on');
+    this.el.bot.classList.remove('flying');
+    this.place();
+  }
+  show(title, text, actions, count) {
+    this.el.title.textContent = title;
+    this.el.text.textContent = text;
+    this.el.actions.innerHTML = actions;
+    this.el.count.textContent = count;
+    this.el.bubble.classList.add('open');
+    this.place();
+  }
+
+  // ---------- demo narration ----------
+  narrate(sc, st, n) {
+    this.mode = 'narrate'; this.target = null;
+    this.el.bubble.classList.remove('open');
+    this.el.spot.classList.remove('on');
+    this.say(`${n === 0 ? sc.name.replace(/^\d+\s*·\s*/, '') + '. ' : ''}${st.title}. ${st.body}`);
+    this.place();
+  }
+  endNarration() { if (this.mode === 'narrate') { this.hush(); this.mode = 'idle'; this.place(); } }
+
+  // ---------- layout: highlight, bubble and mascot positions ----------
+  place() {
+    const { spot, bubble, bot } = this.el;
+    const W = window.innerWidth, H = window.innerHeight;
+    const BW = Math.min(360, W - 24), BOT = 96;
+    bot.classList.toggle('mini', this.mode === 'idle');
+
+    if (this.mode === 'idle') { bot.style.left = (W <= 900 ? W - 84 : 90) + 'px'; bot.style.top = (H - 118) + 'px'; return; }
+
+    if (this.mode === 'narrate') {
+      const cap = document.getElementById('caption-card');
+      const r = cap && cap.classList.contains('visible') ? cap.getBoundingClientRect() : null;
+      if (r && r.width) {
+        const x = r.left - BOT - 6 >= 0 ? r.left - BOT - 6 : r.right + 6;
+        bot.style.left = Math.min(W - BOT - 6, x) + 'px'; bot.style.top = Math.max(70, r.top) + 'px';
+      }
+      return;
+    }
+
+    // Welcome and tour: highlight the target and place the bubble next to it
+    const r = this.target ? this.target.getBoundingClientRect() : null;
+    if (r && r.width) {
+      spot.classList.add('on');
+      Object.assign(spot.style, { left: r.left - 6 + 'px', top: r.top - 6 + 'px', width: r.width + 12 + 'px', height: r.height + 12 + 'px' });
+    } else spot.classList.remove('on');
+
+    const bh = bubble.offsetHeight || 200;
+    let bx, by;
+    if (!r) { bx = (W - BW) / 2; by = (H - bh) / 2; }
+    else if (r.right + 24 + BW + BOT < W) { bx = r.right + 24 + BOT * 0.6; by = r.top + r.height / 2 - bh / 2; }
+    else if (r.left - 24 - BW - BOT > 0) { bx = r.left - 24 - BW; by = r.top + r.height / 2 - bh / 2; }
+    else if (r.bottom + 20 + bh < H) { bx = r.left + r.width / 2 - BW / 2; by = r.bottom + 20; }
+    else { bx = r.left + r.width / 2 - BW / 2; by = r.top - 20 - bh; }
+    bx = Math.max(12, Math.min(W - BW - 12, bx)); by = Math.max(72, Math.min(H - bh - 12, by));
+    Object.assign(bubble.style, { left: bx + 'px', top: by + 'px', width: BW + 'px' });
+
+    // The mascot hovers at the bubble's top corner nearest the highlighted part
+    let mx = bx - BOT + 14, my = by - 34;
+    if (r && r.left > bx + BW / 2) mx = bx + BW - 14;
+    if (mx < 4) mx = bx + BW - 14;
+    if (mx + BOT > W) mx = bx - BOT + 14;
+    bot.style.left = Math.max(4, Math.min(W - BOT - 4, mx)) + 'px';
+    bot.style.top = Math.max(64, my) + 'px';
+  }
+}

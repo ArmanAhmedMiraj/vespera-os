@@ -5,6 +5,7 @@ import { engine } from './engine/engine.js';
 import { Archipelago3D } from './scene/archipelago.js';
 import { VesperaUI } from './ui/ui.js';
 import { initMapWindow } from './ui/mapwindow.js';
+import { Guide } from './ui/guide.js';
 
 let ui = null;
 const stage3D = new Archipelago3D(
@@ -19,6 +20,8 @@ const stage3D = new Archipelago3D(
   }
 );
 ui = new VesperaUI(stage3D);
+// Tide, the on-screen guide: welcome tour and spoken narration of every demo
+ui.guide = new Guide(ui);
 window.addEventListener('resize', () => stage3D.resize());
 // The map lives in a window that can be docked, floated, resized or made full screen;
 // whenever its size changes, the 3D renderer is resized to match.

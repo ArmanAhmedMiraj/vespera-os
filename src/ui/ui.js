@@ -136,6 +136,7 @@ export class VesperaUI {
     document.getElementById('cap-pause').onclick = () => {
       this.scPaused = !this.scPaused;
       document.getElementById('cap-pause').textContent = this.scPaused ? 'Resume' : 'Pause';
+      if (this.guide) { if (this.scPaused) this.guide.hush(); else this.guide.narrate(this.activeScenario, this.activeScenario.steps[this.scStep], this.scStep); }
     };
     document.getElementById('cap-next').onclick = () => this.advanceScenario();
     document.getElementById('cap-end').onclick = () => this.endScenario();
@@ -248,7 +249,9 @@ export class VesperaUI {
       if (typeof st.follow === 'function' && !this.stage.follow) this.stage.follow = st.follow() || null;
       const age = performance.now() - this.stepStart;
       const ready = !st.until || st.until() || age > 40000;
-      if (age >= (st.dur || 6500) && ready) this.advanceScenario();
+      // While Tide is still reading the step aloud, wait for the sentence to finish
+      const talking = this.guide && this.guide.speaking && age < 30000;
+      if (age >= (st.dur || 6500) && ready && !talking) this.advanceScenario();
     }, 300);
   }
 
@@ -262,6 +265,7 @@ export class VesperaUI {
     this.openModule(st.mod, st.sub);
     if (st.ui) st.ui(this);
     if (st.cam) this.stage.flyTo(st.cam[0], st.cam[1], st.cam[2]);
+    if (this.guide) this.guide.narrate(sc, st, this.scStep);
     if (sc.chapter) requestAnimationFrame(() => { const c = document.querySelector('.ch-card.running'); if (c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
     const card = document.getElementById('caption-card');
     card.classList.add('visible');
@@ -284,6 +288,7 @@ export class VesperaUI {
 
   endScenario() {
     clearInterval(this.scTimer);
+    if (this.guide && this.activeScenario) this.guide.endNarration();
     this.activeScenario = null;
     this.stage.follow = null;
     document.getElementById('caption-card').classList.remove('visible');
