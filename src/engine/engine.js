@@ -157,7 +157,12 @@ export class VesperaEngine {
     this.facilities = buildFacilities(this.islands);
     // Store-and-forward queues: waiting bundles per island by priority [P0 alerts, P1 health, P2 payments, P3 messages]
     this.islands.forEach(i => { i.qp = [0, 0, 0, 0]; i.qAcc = 0; i.drainAcc = 0; });
-    this.pops = [];          // short "delivered" pop-ups shown on the 3D map
+    this.pops = [];
+    this.hist = [];          // 24-hour energy history: { h, gen, dem, bat } sampled through the day
+    this.brine.pending = []; // offline-signed payments waiting to reach the Calder ledger
+    this.brine.recent = [];  // recently settled payments
+    this.pass.history = [];  // identity checks: where, when, result
+    this.pass.checkIsland = 'velo';          // short "delivered" pop-ups shown on the 3D map
     this.links.forEach(l => { l.state = 'active'; l.restoredAt = 0; });
     this.timeline = [];      // disruption and recovery timeline shown in the Hubs module
     this.trace = null;       // the message or supply run currently being routed
@@ -200,6 +205,9 @@ export class VesperaEngine {
     } catch (e) { ok = !this.pass.forged; }
     this.pass.verifyMs = Math.max(1.2, +(performance.now() - t0).toFixed(1));
     this.pass.verified = ok;
+    const where = this.getIsland(this.pass.checkIsland || 'velo');
+    this.pass.history.unshift({ time: this.formatClock(where.zone), island: where.name, ok, ms: this.pass.verifyMs, offline: !where.linked, forged: this.pass.forged, shown: this.pass.claims.filter(c => !c.hidden).length });
+    if (this.pass.history.length > 8) this.pass.history.pop();
     this.emit('pass', 'nation', ok ? `Harbor Pass verified offline (${this.pass.verifyMs} ms)` : 'Harbor Pass REJECTED — forged licence signature', 'velo');
     return ok;
   }
@@ -396,6 +404,37 @@ export class VesperaEngine {
     }
   }
 
+  // A citizen pays a merchant. The payment is signed on the island (real ECDSA) and settles
+  // at the Calder ledger as soon as the island has a working route there.
+  async makePayment(fromId, amount, merchant) {
+    const isl = this.getIsland(fromId);
+    const tx = { wallet: 'VP-' + Math.floor(1000 + Math.random() * 9000), merchant, amount, nonce: Math.floor(10 + Math.random() * 80), island: isl.name, islandId: isl.id, status: 'pending', signedAt: this.formatClock(isl.zone) };
+    await this.signTx(tx);
+    this.brine.pending.push(tx);
+    this.brine.offlineSigned++;
+    const online = !!this.route(isl.id, 'calder');
+    this.emit('brine', 'tideline', `${amount} SALT paid to ${merchant} on ${isl.name} — signed ${online ? 'and sent to Calder' : 'offline, waiting for a route to Calder'}`, isl.id, { level: 'major', icon: '🧂' });
+    this.addPop(isl.id, `🧂 ${amount} SALT signed`, '#F2EFE6');
+  }
+
+  settlePayments() {
+    for (let i = this.brine.pending.length - 1; i >= 0; i--) {
+      const tx = this.brine.pending[i];
+      const path = tx.islandId === 'calder' ? ['calder'] : this.route(tx.islandId, 'calder');
+      tx.waiting = !path;
+      if (!path) continue;
+      tx.age = (tx.age || 0) + 1;
+      if (tx.age < 40) continue; // short visible trip across the network
+      tx.status = 'settled'; tx.settledAt = this.formatClock(0); tx.via = path;
+      this.brine.pending.splice(i, 1);
+      this.brine.recent.unshift(tx);
+      if (this.brine.recent.length > 6) this.brine.recent.pop();
+      this.brine.settled++;
+      this.emit('brine', 'nation', `Payment of ${tx.amount} SALT from ${tx.island} settled on the Calder ledger`, 'calder', { level: 'major', icon: '✅' });
+      this.addPop('calder', `✅ ${tx.amount} SALT settled`, '#F2EFE6');
+    }
+  }
+
   on(fn) { this.listeners.push(fn); }
   // opts.level 'major' makes the UI show a prominent notification; opts.icon is shown beside it.
   emit(source, target, text, islandId, opts = {}) {
@@ -450,6 +489,26 @@ export class VesperaEngine {
       isl.cutOff = false;
       this.storms = this.storms.filter(s => Math.hypot(s.x - isl.x, s.y - isl.y) > isl.radius * 2);
       this.addTimeline('info', `${isl.name}: storm cleared and connection restored`);
+    } else if (type === 'island.battery') {
+      const isl = this.getIsland(payload.id);
+      isl.battery = Math.max(5, Math.min(100, payload.value));
+    } else if (type === 'island.fault') {
+      const isl = this.getIsland(payload);
+      isl.fault = !isl.fault;
+      if (isl.fault) isl.battery = Math.min(isl.battery, 30); else isl.battery = Math.max(isl.battery, 70);
+      this.emit('sunbank', 'nation', `${isl.name} solar inverter ${isl.fault ? 'FAULT — generation lost' : 'repaired — generation back'}`, isl.id, { level: 'major', icon: isl.fault ? '⚡' : '☀' });
+    } else if (type === 'aqua.tanker') {
+      const isl = this.getIsland(payload);
+      const f = this.ferries.find(x => x.b === isl.id && !x.water) || this.ferries.find(x => x.a === isl.id && !x.water);
+      if (!f) {
+        this.emit('aqua', 'nation', `No ferry serves ${isl.name} directly — tanker cannot be booked`, isl.id, { level: 'major', icon: '💧' });
+      } else {
+        f.water = true; f.waterTo = isl.id;
+        this.emit('aqua', 'sentinel', `Water tanker booked on ferry ${f.name} → ${isl.name} (+38% reservoir on arrival)`, isl.id, { level: 'major', icon: '💧' });
+        this.addTimeline('route', `Water tanker on ferry ${f.name} heading to ${isl.name}`);
+      }
+    } else if (type === 'brine.pay') {
+      this.makePayment(payload.from, payload.amount, payload.merchant);
     } else if (type === 'alert.send') {
       this.sendAlert(payload);
     } else if (type === 'queue.seed') {
@@ -510,6 +569,11 @@ export class VesperaEngine {
   ferryDock(f, islandId) {
     const isl = this.getIsland(islandId);
     if (!isl) return;
+    if (f.water && islandId === (f.waterTo || f.b)) {
+      isl.water = Math.min(95, isl.water + 38); f.water = false; f.waterTo = null;
+      this.emit('aqua', 'nation', `Ferry ${f.name} delivered a water tanker to ${isl.name} — reservoir +38%`, isl.id, { level: 'major', icon: '💧' });
+      this.addPop(isl.id, '💧 Water tanker delivered', '#6AA6FF');
+    }
     if (f.cargo > 0) {
       this.tideline.delivered += f.cargo;
       this.tideline.ferryDelivered = (this.tideline.ferryDelivered || 0) + f.cargo;
@@ -663,10 +727,6 @@ export class VesperaEngine {
         if (f.pos >= 1 || f.pos <= 0) this.ferryDock(f, f.pos >= 1 ? f.b : f.a);
         if (f.pos >= 1) {
           f.pos = 1; f.dir = -1;
-          if (f.water) {
-            const dest = this.getIsland(f.b);
-            if (dest) { dest.water = Math.min(95, dest.water + 38); f.water = false; this.emit('aqua', 'nation', `Ferry ${f.name} delivered water tanker to ${dest.name}`, dest.id); }
-          }
         } else if (f.pos <= 0) { f.pos = 0; f.dir = 1; }
       }
     }
@@ -720,6 +780,11 @@ export class VesperaEngine {
 
     this.stepTrace(dt);
 
+    this.settlePayments();
+    if (this.tickCount % 20 === 0) {
+      this.hist.push({ h: this.time.central, gen: this.islands.reduce((s, i) => s + i.gen, 0), dem: this.islands.reduce((s, i) => s + i.demand + (i.dehumsOn ? 0.7 : 0), 0), bat: this.islands.reduce((s, i) => s + i.battery, 0) / 8 });
+      if (this.hist.length > 120) this.hist.shift();
+    }
     if (this.tickCount % 30 === 0) {
       const activeLinks = this.links.filter(l => l.up).length;
       this.tideline.throughput.push(Math.max(4, Math.round(activeLinks * 2.6 + (Math.random() * 5 - 2))));

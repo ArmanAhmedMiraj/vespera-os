@@ -863,7 +863,7 @@ export class Archipelago3D {
       const el = this.extraLabels['q-' + isl.id];
       const q = Math.round(isl.queue);
       if (q < 1) { el.style.opacity = '0'; return; }
-      if (!place(el, new THREE.Vector3(isl.x - 500, (this.hubY[isl.id] || 20) + 14, isl.y - 300).project(this.camera))) return;
+      if (!place(el, new THREE.Vector3(isl.x - 500, (this.hubY[isl.id] || 20) + 24, isl.y - 300).project(this.camera))) return;
       el.style.opacity = '1';
       el.textContent = `📦 ${q} waiting${isl.qp[0] ? ` · ${isl.qp[0]} P0` : ''}`;
       el.classList.toggle('cut', !isl.linked);

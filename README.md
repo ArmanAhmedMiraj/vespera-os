@@ -30,6 +30,18 @@ Vespera is a new island nation with no legacy infrastructure. Its brief gives it
 - **System map:** the live event bus between modules, with event counts.
 - **Four themes:** Obsidian, Alabaster, Admiralty, Abyssal.
 
+## How the interface is organised
+
+Nine systems sit in the left dock with plain names: **Overview, Resilience, Network, Energy, Water, Money, Identity, Islands, Safety** (the system names Tideline, Sunbank, Aqua, Brine, Harbor Pass, Island Hubs and Monsoon Sentinel appear as subtitles). Every system panel follows the same structure:
+
+1. **What it does and why it matters**, in one sentence each.
+2. **Sub-tabs** for its features (for example Energy: Live grid · Islands · Try it · How it works).
+3. **A main visual drawn from live data**: schematic maps, energy flow, sun across the three time zones, battery scale, reservoir tanks, salt vaults, payment flow, verification flow, escalation ladder.
+4. **Try it** controls: pick an island, drag its battery, cause a fault, send a water tanker, make a payment, cut an island off, verify or forge an ID, file a float plan, paint storms.
+5. **How it works**: the rules, how it connects to other systems, and real use cases.
+
+Every section is tagged **LIVE** (current state), **HISTORY** (what happened), **TRY IT** (controls) or **EXPLAINED**. Opening a system also switches the 3D map to that system's layers, and **Wide view** widens the panel.
+
 ## Architecture
 
 ```
